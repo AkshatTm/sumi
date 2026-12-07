@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+:root {
+  --bg-app: #0e0f11;
+  --bg-page: #141518;
+  --bg-raised: #1b1d21;
+  --bg-code: #101114;
+  --line: #25282d;
+  --rule: #1e2126;
+  --margin: #3a2326;
+  --text: #e6e6e3;
+  --text-muted: #8b8f96;
+  --text-faint: #5a5e66;
+  --accent: #6ea8fe;
+  --ink-white: #e6e6e3;
+  --ink-blue: #6ea8fe;
+  --ink-red: #f2777a;
+  --ink-highlight: rgba(245, 215, 110, 0.28);
+  --mode-draw: #f2b35b;
+  --mode-erase: #f2777a;
+  --selection: rgba(110, 168, 254, 0.22);
+  --callout-key: #6ea8fe;
+  --callout-complexity: #b48ef2;
+  --callout-edge: #f2b35b;
+  --callout-mistake: #f2777a;
+  --callout-note: #8b8f96;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-code: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+}
+
+@theme {
+  --color-bg-app: #0e0f11;
+  --color-bg-page: #141518;
+  --color-bg-raised: #1b1d21;
+  --color-bg-code: #101114;
+  --color-line: #25282d;
+  --color-rule: #1e2126;
+  --color-margin: #3a2326;
+  --color-ink-text: #e6e6e3;
+  --color-text-muted: #8b8f96;
+  --color-text-faint: #5a5e66;
+  --color-accent: #6ea8fe;
+  --color-mode-draw: #f2b35b;
+  --color-mode-erase: #f2777a;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-app);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ink-surface {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-action-none {
+  touch-action: none;
+}
+
+.user-select-none {
+  user-select: none;
+  -webkit-user-select: none;
+}
