@@ -3,8 +3,8 @@
   "private": true,
   "packageManager": "pnpm@12.8.1",
   "scripts": {
-    "wasm": "wasm-pack build crates/ink-core --target web --features wasm --out-dir ../../app/src/wasm/ink-core",
-    "wasm:release": "wasm-pack build crates/ink-core --release --target web --features wasm --out-dir ../../app/src/wasm/ink-core",
+    "wasm": "wasm-pack build --dev --target web --out-dir ../../app/src/wasm/ink-core crates/ink-core --features wasm",
+    "wasm:release": "wasm-pack build --release --target web --out-dir ../../app/src/wasm/ink-core crates/ink-core --features wasm",
     "dev": "pnpm wasm && pnpm --filter sumi exec tauri dev",
     "build": "pnpm wasm:release && pnpm --filter sumi exec tauri build",
     "test": "cargo test --workspace && pnpm --filter sumi test",
