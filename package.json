@@ -1,0 +1,19 @@
+{
+  "name": "sumi-workspace",
+  "private": true,
+  "packageManager": "pnpm@12.8.1",
+  "scripts": {
+    "wasm": "wasm-pack build crates/ink-core --target web --features wasm --out-dir ../../app/src/wasm/ink-core",
+    "wasm:release": "wasm-pack build crates/ink-core --release --target web --features wasm --out-dir ../../app/src/wasm/ink-core",
+    "dev": "pnpm wasm && pnpm --filter sumi exec tauri dev",
+    "build": "pnpm wasm:release && pnpm --filter sumi exec tauri build",
+    "test": "cargo test --workspace && pnpm --filter sumi test",
+    "bench": "cargo bench -p ink-core",
+    "e2e": "pnpm --filter sumi exec tauri build --debug && pnpm exec wdio run e2e/wdio.conf.ts",
+    "lint": "pnpm exec biome check . && cargo clippy --workspace -- -D warnings && cargo fmt --check"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.4.6",
+    "typescript": "~5.9.3"
+  }
+}

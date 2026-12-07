@@ -47,23 +47,23 @@ flowchart LR
 
 **Key decisions**
 
-| Decision | Reason |
-| --- | --- |
-| ink-core runs as WASM inside the renderer | Normalization happens with no IPC round trip, so commits finish in ≤ 30 ms (NF-02) |
-| The same ink-core crate also builds natively | The backend reuses it for export rendering, re-normalization and recognition prep |
-| Live ink on WebGPU canvases, committed ink as SVG paths | Lowest latency while writing; crisp, cheap, GPU-rasterized output once committed |
-| SQLite is the single source of truth | Crash-safe transactions, FTS5 search, one file to back up |
-| One central Input Router | One place enforces "the pen never clicks UI" (IN-01) |
+| Decision                                                | Reason                                                                             |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| ink-core runs as WASM inside the renderer               | Normalization happens with no IPC round trip, so commits finish in ≤ 30 ms (NF-02) |
+| The same ink-core crate also builds natively            | The backend reuses it for export rendering, re-normalization and recognition prep  |
+| Live ink on WebGPU canvases, committed ink as SVG paths | Lowest latency while writing; crisp, cheap, GPU-rasterized output once committed   |
+| SQLite is the single source of truth                    | Crash-safe transactions, FTS5 search, one file to back up                          |
+| One central Input Router                                | One place enforces "the pen never clicks UI" (IN-01)                               |
 
 ---
 
 ## 2. Process model
 
-| Process | Owns | Talks to |
-| --- | --- | --- |
-| Tauri core (Rust) | Window, menus, IPC commands, SQLite, background jobs, file system | Renderer via Tauri IPC (`invoke` + events) |
-| WebView2 renderer | All UI, input handling, editor, WASM ink-core, WebGPU rendering | Core via `invoke` |
-| WebView2 GPU process | Compositing, WebGPU, rasterization | Managed by WebView2; forced onto the NVIDIA GPU |
+| Process              | Owns                                                              | Talks to                                        |
+| -------------------- | ----------------------------------------------------------------- | ----------------------------------------------- |
+| Tauri core (Rust)    | Window, menus, IPC commands, SQLite, background jobs, file system | Renderer via Tauri IPC (`invoke` + events)      |
+| WebView2 renderer    | All UI, input handling, editor, WASM ink-core, WebGPU rendering   | Core via `invoke`                               |
+| WebView2 GPU process | Compositing, WebGPU, rasterization                                | Managed by WebView2; forced onto the NVIDIA GPU |
 
 GPU selection: WebView2 starts with `--force_high_performance_gpu` (via Tauri's `additionalBrowserArgs`). On start-up the renderer calls `navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })`, reads the adapter info, and shows a warning banner if it is not the NVIDIA card (NF-06).
 
@@ -152,33 +152,33 @@ sumi/
 
 ### 4.1 Modules
 
-| Module | Responsibility |
-| --- | --- |
-| `input/` | Input Router: classifies every pointer and key event and dispatches it |
-| `strip/` | Writing strip UI, live stroke capture, commit triggers, draft autosave |
-| `draw/` | Free-draw overlay, sketch-region creation, shape assist, lasso |
-| `gpu/` | WebGPU device, stroke pipeline, triangle-strip buffers, frame loop |
-| `editor/` | Tiptap editor, custom nodes, keymap, paste handling |
-| `stores/` | Zustand stores: `modeStore`, `sizeStore`, `inkStore`, `pageStore`, `settingsStore` |
-| `ipc/` | Typed wrappers around Tauri commands |
-| `perf/` | Frame-time and latency instrumentation, `Ctrl+Shift+F12` overlay |
-| `dev/` | Dev-only pages: pen event inspector and fixture recorder (excluded from release builds) |
+| Module    | Responsibility                                                                          |
+| --------- | --------------------------------------------------------------------------------------- |
+| `input/`  | Input Router: classifies every pointer and key event and dispatches it                  |
+| `strip/`  | Writing strip UI, live stroke capture, commit triggers, draft autosave                  |
+| `draw/`   | Free-draw overlay, sketch-region creation, shape assist, lasso                          |
+| `gpu/`    | WebGPU device, stroke pipeline, triangle-strip buffers, frame loop                      |
+| `editor/` | Tiptap editor, custom nodes, keymap, paste handling                                     |
+| `stores/` | Zustand stores: `modeStore`, `sizeStore`, `inkStore`, `pageStore`, `settingsStore`      |
+| `ipc/`    | Typed wrappers around Tauri commands                                                    |
+| `perf/`   | Frame-time and latency instrumentation, `Ctrl+Shift+F12` overlay                        |
+| `dev/`    | Dev-only pages: pen event inspector and fixture recorder (excluded from release builds) |
 
 ### 4.2 Input Router
 
 Every `pointerdown/move/up`, `keydown/keyup` and `wheel` event goes through one router that is attached at the window level, in the capture phase.
 
-| Event | Condition | Route |
-| --- | --- | --- |
-| Pointer, `pointerType = 'pen'`, `buttons & 1`, no modifier | mode = write | Writing strip capture |
-| Pointer, pen, `buttons & 1` | mode = free-draw | Free-draw capture |
-| Pointer, pen, `buttons & 2` held (or `F13` held) | any | Lasso selection |
-| Pointer, pen, `Alt` held, or mode = eraser | any | Stroke eraser |
-| Pointer, pen, hover (`buttons = 0`) | any | Hover-dot update only |
-| Pointer, `mouse` or `touch` | any | Default browser handling (editor, UI) |
-| Pointer, `mouse`, pressed inside the strip | any | Default + raise the "pen not detected" banner (IN-06) |
-| Key | matches the keymap | Command dispatch |
-| Key | none | Editor default |
+| Event                                                      | Condition          | Route                                                 |
+| ---------------------------------------------------------- | ------------------ | ----------------------------------------------------- |
+| Pointer, `pointerType = 'pen'`, `buttons & 1`, no modifier | mode = write       | Writing strip capture                                 |
+| Pointer, pen, `buttons & 1`                                | mode = free-draw   | Free-draw capture                                     |
+| Pointer, pen, `buttons & 2` held (or `F13` held)           | any                | Lasso selection                                       |
+| Pointer, pen, `Alt` held, or mode = eraser                 | any                | Stroke eraser                                         |
+| Pointer, pen, hover (`buttons = 0`)                        | any                | Hover-dot update only                                 |
+| Pointer, `mouse` or `touch`                                | any                | Default browser handling (editor, UI)                 |
+| Pointer, `mouse`, pressed inside the strip                 | any                | Default + raise the "pen not detected" banner (IN-06) |
+| Key                                                        | matches the keymap | Command dispatch                                      |
+| Key                                                        | none               | Editor default                                        |
 
 For pen events the router always calls `preventDefault()` and `stopPropagation()`, and the strip and overlay elements set `touch-action: none` and `user-select: none`. This is what guarantees IN-01. A `contextmenu` event caused by the pen is always suppressed.
 
@@ -186,13 +186,13 @@ Pen samples: each `pointermove` reads `getCoalescedEvents()` for every sample an
 
 ### 4.3 Stores
 
-| Store | State |
-| --- | --- |
-| `modeStore` | `mode: 'write' \| 'draw' \| 'erase'`, `lassoActive`, `fullPage`, `sidebarOpen` |
-| `sizeStore` | `level: 0..3`, `color: 0..3` |
-| `inkStore` | `Map<inkId, InkWordData>` and `Map<sketchId, SketchData>` for the open page; never evicted while the page is open, so undo can always restore; freed on page switch |
-| `pageStore` | Current page id, dirty flags, save queue state |
-| `settingsStore` | Calibration, rule spacing, pause ms, stroke widths, keymap |
+| Store           | State                                                                                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `modeStore`     | `mode: 'write' \| 'draw' \| 'erase'`, `lassoActive`, `fullPage`, `sidebarOpen`                                                                                      |
+| `sizeStore`     | `level: 0..3`, `color: 0..3`                                                                                                                                        |
+| `inkStore`      | `Map<inkId, InkWordData>` and `Map<sketchId, SketchData>` for the open page; never evicted while the page is open, so undo can always restore; freed on page switch |
+| `pageStore`     | Current page id, dirty flags, save queue state                                                                                                                      |
+| `settingsStore` | Calibration, rule spacing, pause ms, stroke widths, keymap                                                                                                          |
 
 ---
 
@@ -263,16 +263,16 @@ pub enum ShapeKind {
 
 ### 5.2 Public API (exported to WASM with `wasm-bindgen`)
 
-| Function | Input | Output |
-| --- | --- | --- |
-| `normalize_line` | strokes, `Calibration`, `LayoutParams` | `CommitResult` |
-| `detect_shape` | one stroke, hold duration | `Option<(ShapeKind, Stroke)>` |
-| `tessellate` | strokes, width | `Vec<f32>` triangle-strip vertices (live) |
-| `outline_path` | strokes, width | SVG path string (committed) |
-| `encode_strokes` / `decode_strokes` | strokes ↔ bytes | compact binary (§5.5) |
-| `update_calibration` | `Calibration`, measured line | new `Calibration` |
-| `hit_test` | strokes, point, radius | indices of touched strokes (eraser) |
-| `lasso_select` | strokes, polygon | selected indices |
+| Function                            | Input                                  | Output                                    |
+| ----------------------------------- | -------------------------------------- | ----------------------------------------- |
+| `normalize_line`                    | strokes, `Calibration`, `LayoutParams` | `CommitResult`                            |
+| `detect_shape`                      | one stroke, hold duration              | `Option<(ShapeKind, Stroke)>`             |
+| `tessellate`                        | strokes, width                         | `Vec<f32>` triangle-strip vertices (live) |
+| `outline_path`                      | strokes, width                         | SVG path string (committed)               |
+| `encode_strokes` / `decode_strokes` | strokes ↔ bytes                        | compact binary (§5.5)                     |
+| `update_calibration`                | `Calibration`, measured line           | new `Calibration`                         |
+| `hit_test`                          | strokes, point, radius                 | indices of touched strokes (eraser)       |
+| `lasso_select`                      | strokes, polygon                       | selected indices                          |
 
 Data crosses the WASM boundary as flat `Float32Array` buffers (`x, y, t` triplets with stroke offsets) to avoid per-point allocation.
 
@@ -293,12 +293,12 @@ Calibration update after each commit: an exponential moving average with α = 0.
 
 Triggered when the pen is held still (< 2 px movement) for ≥ 400 ms at the end of a stroke.
 
-| Shape | Test |
-| --- | --- |
-| Line | Max deviation from the chord < 6% of the chord length |
-| Arrow | A line plus a short V-shaped tail at the end (two segments at 20–60° to the chord) |
-| Rect | Closed (end within 10% of the perimeter from the start); 4 corners found by Douglas-Peucker; angles 70–110° |
-| Ellipse | Closed; the fitted ellipse's residual < 8% of the mean radius |
+| Shape   | Test                                                                                                        |
+| ------- | ----------------------------------------------------------------------------------------------------------- |
+| Line    | Max deviation from the chord < 6% of the chord length                                                       |
+| Arrow   | A line plus a short V-shaped tail at the end (two segments at 20–60° to the chord)                          |
+| Rect    | Closed (end within 10% of the perimeter from the start); 4 corners found by Douglas-Peucker; angles 70–110° |
+| Ellipse | Closed; the fitted ellipse's residual < 8% of the mean radius                                               |
 
 On a match the stroke is replaced by the ideal shape, resampled into points.
 
@@ -314,14 +314,14 @@ Per stroke: a point count (varint), then the first point as `i32` × 10, then de
 
 ## 6. Rendering pipeline
 
-| Surface | Technology | Update model |
-| --- | --- | --- |
-| Writing strip | WebGPU canvas, `alphaMode: 'premultiplied'` | `requestAnimationFrame` loop. Append-only vertex buffer; one draw call per frame; predicted tail drawn in a separate small buffer and cleared each frame |
-| Free-draw overlay | WebGPU canvas over the page viewport | Same as the strip. On pen-up the stroke is committed to its sketch or anchor and handed to SVG |
-| Committed ink words | Inline `<svg>` per ink word, a `<path d>` from `outline_path` | Rendered once; Chromium rasterizes on the GPU |
-| Sketch regions | One `<svg>` per region, one `<path>` per stroke | Rendered when the region changes |
-| Anchored strokes | Absolutely positioned `<svg>` inside the anchor block's node view | Moves with its block |
-| Long pages | `content-visibility: auto` + `contain-intrinsic-size` on block wrappers | Off-screen blocks skip layout and paint |
+| Surface             | Technology                                                              | Update model                                                                                                                                             |
+| ------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Writing strip       | WebGPU canvas, `alphaMode: 'premultiplied'`                             | `requestAnimationFrame` loop. Append-only vertex buffer; one draw call per frame; predicted tail drawn in a separate small buffer and cleared each frame |
+| Free-draw overlay   | WebGPU canvas over the page viewport                                    | Same as the strip. On pen-up the stroke is committed to its sketch or anchor and handed to SVG                                                           |
+| Committed ink words | Inline `<svg>` per ink word, a `<path d>` from `outline_path`           | Rendered once; Chromium rasterizes on the GPU                                                                                                            |
+| Sketch regions      | One `<svg>` per region, one `<path>` per stroke                         | Rendered when the region changes                                                                                                                         |
+| Anchored strokes    | Absolutely positioned `<svg>` inside the anchor block's node view       | Moves with its block                                                                                                                                     |
+| Long pages          | `content-visibility: auto` + `contain-intrinsic-size` on block wrappers | Off-screen blocks skip layout and paint                                                                                                                  |
 
 Frame budget per rAF tick in the strip: ≤ 4 ms of JS. Allocation-free paths: pre-allocated typed arrays, grown in powers of 2.
 
@@ -329,17 +329,17 @@ Frame budget per rAF tick in the strip: ≤ 4 ms of JS. Allocation-free paths: p
 
 ## 7. Editor document model (Tiptap / ProseMirror)
 
-| Node | Kind | Attributes |
-| --- | --- | --- |
-| `doc` | top | — |
-| `paragraph` | block | `id`, `level` (0–3) |
-| `text` | inline | marks: `bold`, `underline` |
-| `inkWord` | inline atom | `id`, `level`, `color`, `w`, `h`, `baseline` |
-| `codeBlock` | block, CodeMirror node view | `id`, `language`, `collapsed` |
-| `sketch` | block atom | `id`, `heightLines` |
-| `callout` | block, content `block+` | `id`, `kind` (`key`, `complexity`, `edge`, `mistake`, `note`) |
-| `toggle` | block, content `block+` | `id`, `open`, `summary` |
-| `divider` | block atom | `id` |
+| Node        | Kind                        | Attributes                                                    |
+| ----------- | --------------------------- | ------------------------------------------------------------- |
+| `doc`       | top                         | —                                                             |
+| `paragraph` | block                       | `id`, `level` (0–3)                                           |
+| `text`      | inline                      | marks: `bold`, `underline`                                    |
+| `inkWord`   | inline atom                 | `id`, `level`, `color`, `w`, `h`, `baseline`                  |
+| `codeBlock` | block, CodeMirror node view | `id`, `language`, `collapsed`                                 |
+| `sketch`    | block atom                  | `id`, `heightLines`                                           |
+| `callout`   | block, content `block+`     | `id`, `kind` (`key`, `complexity`, `edge`, `mistake`, `note`) |
+| `toggle`    | block, content `block+`     | `id`, `open`, `summary`                                       |
+| `divider`   | block atom                  | `id`                                                          |
 
 - Every block has a stable `id` (ULID), used by anchors, headings and links.
 - `inkWord` and `sketch` nodes carry only ids and metrics. The stroke data lives in `inkStore` and the database.
@@ -399,21 +399,21 @@ Target: pause detected → words visible ≤ 30 ms. The save happens after the w
 
 ### 9.1 IPC commands
 
-| Command | Args | Returns |
-| --- | --- | --- |
-| `list_tree` | — | notebooks → sections → pages (ids, names, sort keys) |
-| `create_notebook` / `create_section` / `create_page` | parent id, name, template? | id |
-| `rename_node` | kind, id, name | — |
-| `move_node` | kind, id, new parent, sort key | — |
-| `trash_page` / `restore_page` / `purge_trash` | id | — |
-| `get_page` | id | `doc_json`, ink blobs, sketch blobs, rev |
-| `save_page` | id, base rev, doc_json, ink upserts, ink deletes, sketch upserts, sketch deletes, headings | new rev |
-| `save_draft` / `get_draft` / `clear_draft` | page id, strokes blob | — |
-| `checkpoint` | page id, label | version id |
-| `list_versions` / `restore_version` | page id / version id | — |
-| `search` | query, filters | hits (page, snippet, block id) |
-| `get_settings` / `set_setting` | key, value | — |
-| `export_page` / `export_notebook` | id, format, target dir | path |
+| Command                                              | Args                                                                                       | Returns                                              |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| `list_tree`                                          | —                                                                                          | notebooks → sections → pages (ids, names, sort keys) |
+| `create_notebook` / `create_section` / `create_page` | parent id, name, template?                                                                 | id                                                   |
+| `rename_node`                                        | kind, id, name                                                                             | —                                                    |
+| `move_node`                                          | kind, id, new parent, sort key                                                             | —                                                    |
+| `trash_page` / `restore_page` / `purge_trash`        | id                                                                                         | —                                                    |
+| `get_page`                                           | id                                                                                         | `doc_json`, ink blobs, sketch blobs, rev             |
+| `save_page`                                          | id, base rev, doc_json, ink upserts, ink deletes, sketch upserts, sketch deletes, headings | new rev                                              |
+| `save_draft` / `get_draft` / `clear_draft`           | page id, strokes blob                                                                      | —                                                    |
+| `checkpoint`                                         | page id, label                                                                             | version id                                           |
+| `list_versions` / `restore_version`                  | page id / version id                                                                       | —                                                    |
+| `search`                                             | query, filters                                                                             | hits (page, snippet, block id)                       |
+| `get_settings` / `set_setting`                       | key, value                                                                                 | —                                                    |
+| `export_page` / `export_notebook`                    | id, format, target dir                                                                     | path                                                 |
 
 `save_page` applies everything in one transaction and rejects a stale `base rev`. The frontend keeps a single save queue per page, so conflicts can only come from bugs, and they are logged.
 
@@ -541,14 +541,14 @@ CREATE INDEX idx_versions_page ON page_versions(page_id, created_at);
 
 ### 9.3 Background jobs (Rust, `tokio` tasks)
 
-| Job | Trigger | Action |
-| --- | --- | --- |
-| Backup | App start if the last backup is > 24 h old, then every 24 h | SQLite online backup API → `backups\sumi-YYYY-MM-DD.db`; keep 14 |
-| Versions | Page leave; every 5 min of edits; `Ctrl+S` | Insert a snapshot; prune to 50 per page (labelled checkpoints are kept) |
-| Trash purge | App start | Delete pages with `deleted_at` older than 30 days |
-| FTS update | After each `save_page` (debounced 2 s) | Rebuild the page's FTS row from typed text, code, callouts, recognized ink |
-| Recognition (P5) | After ink upserts | Queue ink words with `recognized_text IS NULL`; recognize; update the row and FTS |
-| Integrity | App start | `PRAGMA quick_check`; on failure, offer to restore the latest backup |
+| Job              | Trigger                                                     | Action                                                                            |
+| ---------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Backup           | App start if the last backup is > 24 h old, then every 24 h | SQLite online backup API → `backups\sumi-YYYY-MM-DD.db`; keep 14                  |
+| Versions         | Page leave; every 5 min of edits; `Ctrl+S`                  | Insert a snapshot; prune to 50 per page (labelled checkpoints are kept)           |
+| Trash purge      | App start                                                   | Delete pages with `deleted_at` older than 30 days                                 |
+| FTS update       | After each `save_page` (debounced 2 s)                      | Rebuild the page's FTS row from typed text, code, callouts, recognized ink        |
+| Recognition (P5) | After ink upserts                                           | Queue ink words with `recognized_text IS NULL`; recognize; update the row and FTS |
+| Integrity        | App start                                                   | `PRAGMA quick_check`; on failure, offer to restore the latest backup              |
 
 ### 9.4 Recognition (Phase 5)
 
@@ -567,13 +567,13 @@ The `windows` crate calls the WinRT inking APIs: build `InkStroke`s from decoded
 
 ## 11. Performance design
 
-| Target (PRD) | Technique |
-| --- | --- |
-| NF-01 next-frame ink | WebGPU, coalesced + predicted events, incremental tessellation, no React re-render on pointer move (strip and overlay are imperative, outside React state) |
-| NF-02 commit ≤ 30 ms | WASM normalization; one ProseMirror transaction; the save is async and debounced |
-| NF-03 page open ≤ 100 ms | Batched WASM decode; SVG paths built once; `content-visibility` |
-| NF-04 smooth scroll | Compositor-only scrolling; no scroll listeners doing layout; sidebar virtualized |
-| NF-05 ≤ 300 MB | Ink in compact typed arrays; per-page ink caches freed on page switch (session undo keeps only the current page's ink) |
+| Target (PRD)             | Technique                                                                                                                                                  |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NF-01 next-frame ink     | WebGPU, coalesced + predicted events, incremental tessellation, no React re-render on pointer move (strip and overlay are imperative, outside React state) |
+| NF-02 commit ≤ 30 ms     | WASM normalization; one ProseMirror transaction; the save is async and debounced                                                                           |
+| NF-03 page open ≤ 100 ms | Batched WASM decode; SVG paths built once; `content-visibility`                                                                                            |
+| NF-04 smooth scroll      | Compositor-only scrolling; no scroll listeners doing layout; sidebar virtualized                                                                           |
+| NF-05 ≤ 300 MB           | Ink in compact typed arrays; per-page ink caches freed on page switch (session undo keeps only the current page's ink)                                     |
 
 Instrumentation (`perf/`): pen-event-to-present latency via `performance.now()` at event time vs the next rAF; commit duration; long-task observer; FPS. The overlay (`Ctrl+Shift+F12`) shows p50/p95 values.
 
@@ -581,29 +581,29 @@ Instrumentation (`perf/`): pen-event-to-present latency via `performance.now()` 
 
 ## 12. Resilience and security
 
-| Area | Design |
-| --- | --- |
-| Crash during writing | Strip draft saved every 200 ms; restored into the strip on next open |
-| Crash during save | Single transaction per save; WAL mode |
-| Corrupt database | `quick_check` at start; restore from backups |
-| Tauri permissions | Capabilities allow only: app commands, dialog (folder picker), the scoped notes folder. No shell, no HTTP, no arbitrary fs |
-| CSP | `default-src 'self'`; `wasm-unsafe-eval` for WASM; no remote origins |
-| Network | None. The app works fully offline |
+| Area                 | Design                                                                                                                     |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Crash during writing | Strip draft saved every 200 ms; restored into the strip on next open                                                       |
+| Crash during save    | Single transaction per save; WAL mode                                                                                      |
+| Corrupt database     | `quick_check` at start; restore from backups                                                                               |
+| Tauri permissions    | Capabilities allow only: app commands, dialog (folder picker), the scoped notes folder. No shell, no HTTP, no arbitrary fs |
+| CSP                  | `default-src 'self'`; `wasm-unsafe-eval` for WASM; no remote origins                                                       |
+| Network              | None. The app works fully offline                                                                                          |
 
 ---
 
 ## 13. Testing strategy
 
-| Layer | Tooling | What |
-| --- | --- | --- |
-| ink-core unit | `cargo test` | Each pipeline stage; codec round-trip; shape detection cases |
-| ink-core fixtures | `fixtures/synthetic/*.json` (generated) and `fixtures/handwriting/*.json` (real, recorded by the user) | Normalized x-height within ±10% across all lines; word counts match labels; no stroke width scaling |
-| ink-core property | `proptest` | Codec round-trip; normalization never produces NaN or empty words from non-empty input |
-| ink-core perf | `criterion` | `normalize_line` for a 12-word line < 5 ms native |
-| Backend | `cargo test` with a temp DB | Migrations, save transaction, stale rev rejection, backup, trash purge |
-| Frontend unit | Vitest | Input Router routing table, keymap dispatch, Tiptap schema and commands |
-| End-to-end | WebdriverIO + `tauri-driver` | Create notebook/page, type, paste code, simulated pen events through the strip, persistence after restart |
-| Manual gate | Phase checklists in the PRD | Real HS64 checks every phase |
+| Layer             | Tooling                                                                                                | What                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| ink-core unit     | `cargo test`                                                                                           | Each pipeline stage; codec round-trip; shape detection cases                                              |
+| ink-core fixtures | `fixtures/synthetic/*.json` (generated) and `fixtures/handwriting/*.json` (real, recorded by the user) | Normalized x-height within ±10% across all lines; word counts match labels; no stroke width scaling       |
+| ink-core property | `proptest`                                                                                             | Codec round-trip; normalization never produces NaN or empty words from non-empty input                    |
+| ink-core perf     | `criterion`                                                                                            | `normalize_line` for a 12-word line < 5 ms native                                                         |
+| Backend           | `cargo test` with a temp DB                                                                            | Migrations, save transaction, stale rev rejection, backup, trash purge                                    |
+| Frontend unit     | Vitest                                                                                                 | Input Router routing table, keymap dispatch, Tiptap schema and commands                                   |
+| End-to-end        | WebdriverIO + `tauri-driver`                                                                           | Create notebook/page, type, paste code, simulated pen events through the strip, persistence after restart |
+| Manual gate       | Phase checklists in the PRD                                                                            | Real HS64 checks every phase                                                                              |
 
 **Synthetic fixtures.** `cargo run -p ink-core --example gen_fixtures` renders sample sentences with the public-domain Hershey Simplex single-stroke font, then applies random scale (0.6–2.0×), slant (−12° to +15°), baseline wobble, per-point jitter (±0.8 px) and uneven word gaps (0.5–1.6× the mean). It writes labelled fixtures with a fixed seed so the tests are reproducible.
 

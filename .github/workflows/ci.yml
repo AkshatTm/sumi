@@ -26,8 +26,8 @@ jobs:
       - uses: actions/setup-node@v4
         if: hashFiles('package.json') != ''
         with:
-          node-version: '22'
-          cache: 'pnpm'
+          node-version: "22"
+          cache: "pnpm"
 
       - name: Install JS dependencies
         if: hashFiles('package.json') != ''
