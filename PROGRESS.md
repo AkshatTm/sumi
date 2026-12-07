@@ -4,12 +4,12 @@ The agent's working memory. Read at the start of every session and every phase; 
 
 ## Current state
 
-| Field             | Value                                                         |
-| ----------------- | ------------------------------------------------------------- |
-| Current phase     | P3 · Ink engine and writing strip                             |
-| Current task      | Automated checks passed — pushing to CI and tagging `p3-done` |
-| Last green commit | `phase/p3-ink-engine`                                         |
-| Last updated      | 2026-12-08                                                    |
+| Field             | Value                                       |
+| ----------------- | ------------------------------------------- |
+| Current phase     | P4 · Free-draw mode                         |
+| Current task      | P4.1 Shape detection shared contract        |
+| Last green commit | `0f1cd90` (`P3: merge phase/p3-ink-engine`) |
+| Last updated      | 2026-12-08                                  |
 
 ## Phase status
 
@@ -19,11 +19,19 @@ The agent's working memory. Read at the start of every session and every phase; 
 | P1 · Database and shell           | Automated checks passed | Passed (`wasm`, `build`, `lint`, `test`, `ui-check`)          | `PENDING` (`H6`–`H7`)  | `p1-done` |
 | P2 · Typed editor                 | Automated checks passed | Passed (`wasm`, `build`, `lint`, `test`, `ui-check`)          | `PENDING` (`H8`)       | `p2-done` |
 | P3 · Ink engine and writing strip | Automated checks passed | Passed (`wasm`, `build`, `lint`, `test`, `bench`, `ui-check`) | `PENDING` (`H9`–`H11`) | `p3-done` |
-| P4 · Free-draw mode               | Not started             | —                                                             | —                      | —         |
+| P4 · Free-draw mode               | In progress             | —                                                             | —                      | —         |
 | P5 · Find everything              | Not started             | —                                                             | —                      | —         |
 | P6 · Polish and export            | Not started             | —                                                             | —                      | —         |
 
 Status values: Not started · In progress · Automated checks passed · Done (human checks passed) · Blocked.
+
+## P4 Task List
+
+| Task                                                                                                                                                                                                                                              | Track                    | Requirement IDs                                     | Proving test / check                                                             | Status  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | --------------------------------------------------- | -------------------------------------------------------------------------------- | ------- |
+| P4.1 Shape detection shared contract                                                                                                                                                                                                              | Orchestrator             | `FD-05`                                             | `pnpm exec biome check .`                                                        | Done    |
+| P4.2 `ink-core` `shape.rs` (`Line`, `Arrow`, `Rect`, `Ellipse`) + `detect_shape_wasm` + `p4_tests.rs` & bench                                                                                                                                     | A (`crates/ink-core/**`) | `FD-05`                                             | `cargo test -p ink-core` (`p4_tests.rs`, `proptest`) + `cargo bench -p ink-core` | Pending |
+| P4.3 `FreeDrawOverlay`, `SketchView` (whole-rule growth, draw-only dashed border), block-anchored strokes, shape assist (400 ms hold, `Shift` bypass), lasso move/copy/paste/delete, free-draw eraser, `Ctrl+Z` undo, and P4 Quick Sort gate test | C (`app/**`)             | `FD-01`–`FD-06`, `IN-03`, `ER-01`, `ER-02`, `DB-02` | `vitest run` (`freeDraw.test.tsx`) + `vite build` + Chrome DevTools inspection   | Pending |
 
 ## P3 Task List
 
