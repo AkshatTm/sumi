@@ -75,6 +75,15 @@ export interface InputRouterCallbacks {
   onToggleDrawMode?: (() => void) | undefined;
   onToggleEraseMode?: (() => void) | undefined;
   onToggleFullPage?: (() => void) | undefined;
+  onToggleSidebar?: (() => void) | undefined;
+  onNewPage?: (() => void) | undefined;
+  onNextPage?: (() => void) | undefined;
+  onPrevPage?: (() => void) | undefined;
+  onZoomIn?: (() => void) | undefined;
+  onZoomOut?: (() => void) | undefined;
+  onZoomReset?: (() => void) | undefined;
+  onCheckpoint?: (() => void) | undefined;
+  onQuickSwitcher?: (() => void) | undefined;
   onTelemetry?: ((telemetry: PointerTelemetry) => void) | undefined;
   onPointerLift?: ((telemetry: PointerTelemetry) => void) | undefined;
 }
@@ -214,6 +223,10 @@ export class InputRouter {
     );
     this.targetWindow.addEventListener('keydown', this.handleKeyDown, true);
     this.targetWindow.addEventListener('keyup', this.handleKeyUp, true);
+    this.targetWindow.addEventListener('wheel', this.handleWheel, {
+      capture: true,
+      passive: false,
+    });
     this.targetWindow.addEventListener('blur', this.handleBlur);
     this.attached = true;
   }
@@ -249,6 +262,7 @@ export class InputRouter {
     );
     this.targetWindow.removeEventListener('keydown', this.handleKeyDown, true);
     this.targetWindow.removeEventListener('keyup', this.handleKeyUp, true);
+    this.targetWindow.removeEventListener('wheel', this.handleWheel, true);
     this.targetWindow.removeEventListener('blur', this.handleBlur);
     this.attached = false;
   }
@@ -515,35 +529,117 @@ export class InputRouter {
       return;
     }
 
+    const mod = event.ctrlKey || event.metaKey;
+    const lowerKey = event.key.toLowerCase();
+
+    if (mod && !event.shiftKey && !event.altKey && lowerKey === 'q') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) {
+        this.callbacks.onQuickSwitcher?.();
+      }
+      return;
+    }
+
+    if (mod && !event.shiftKey && !event.altKey && lowerKey === 'n') {
+      event.preventDefault();
+      if (!event.repeat) {
+        this.callbacks.onNewPage?.();
+      }
+      return;
+    }
+
+    if (mod && !event.altKey && event.key === 'Tab') {
+      event.preventDefault();
+      if (!event.repeat) {
+        if (event.shiftKey) {
+          this.callbacks.onPrevPage?.();
+        } else {
+          this.callbacks.onNextPage?.();
+        }
+      }
+      return;
+    }
+
+    if (mod && event.shiftKey && !event.altKey && lowerKey === 's') {
+      event.preventDefault();
+      if (!event.repeat) {
+        this.callbacks.onToggleSidebar?.();
+      }
+      return;
+    }
+
+    if (mod && !event.shiftKey && !event.altKey && lowerKey === 's') {
+      event.preventDefault();
+      if (!event.repeat) {
+        this.callbacks.onCheckpoint?.();
+      }
+      return;
+    }
+
+    if (mod && !event.altKey && (event.key === '=' || event.key === '+')) {
+      event.preventDefault();
+      if (!event.repeat) {
+        this.callbacks.onZoomIn?.();
+      }
+      return;
+    }
+
+    if (mod && !event.shiftKey && !event.altKey && event.key === '-') {
+      event.preventDefault();
+      if (!event.repeat) {
+        this.callbacks.onZoomOut?.();
+      }
+      return;
+    }
+
+    if (mod && !event.shiftKey && !event.altKey && event.key === '0') {
+      event.preventDefault();
+      if (!event.repeat) {
+        this.callbacks.onZoomReset?.();
+      }
+      return;
+    }
+
+    if (event.key === 'F11' && !event.altKey) {
+      event.preventDefault();
+      if (!event.repeat) {
+        this.callbacks.onToggleFullPage?.();
+      }
+      return;
+    }
+
     if (event.repeat) {
       return;
     }
 
-    if (
-      (event.ctrlKey || event.metaKey) &&
-      event.shiftKey &&
-      event.key === 'F12'
-    ) {
+    if (mod && event.shiftKey && event.key === 'F12') {
       event.preventDefault();
       this.callbacks.onTogglePerfOverlay?.();
       return;
     }
 
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 't') {
+    if (mod && !event.shiftKey && !event.altKey && lowerKey === 't') {
       event.preventDefault();
       this.callbacks.onToggleDrawMode?.();
       return;
     }
 
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'e') {
+    if (mod && !event.shiftKey && !event.altKey && lowerKey === 'e') {
       event.preventDefault();
       this.callbacks.onToggleEraseMode?.();
+    }
+  };
+
+  private readonly handleWheel = (event: WheelEvent): void => {
+    if (!(event.ctrlKey || event.metaKey)) {
       return;
     }
-
-    if (event.key === 'F11') {
-      event.preventDefault();
-      this.callbacks.onToggleFullPage?.();
+    event.preventDefault();
+    if (event.deltaY < 0) {
+      this.callbacks.onZoomIn?.();
+    } else if (event.deltaY > 0) {
+      this.callbacks.onZoomOut?.();
     }
   };
 

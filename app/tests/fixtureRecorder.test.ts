@@ -97,6 +97,10 @@ describe('FixtureRecorder', () => {
     });
 
     await act(async () => {
+      fireEvent.click(screen.getByTestId('dev-p0-spike-toggle'));
+    });
+
+    await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Fixture Recorder' }));
     });
 

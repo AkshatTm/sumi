@@ -5,14 +5,20 @@ import { InputRouter } from './input/inputRouter';
 import { getActiveStripSurface } from './input/stripSurfaceBridge';
 import { getRuntimeInfo } from './ipc/client';
 import type { RuntimeInfo } from './ipc/types';
+import { RegisterPage } from './page/RegisterPage';
 import { PerfOverlay } from './perf/PerfOverlay';
+import { Sidebar } from './sidebar/Sidebar';
 import { type DevTab, useModeStore } from './stores/modeStore';
+import { usePageStore } from './stores/pageStore';
+import { useTreeStore } from './stores/treeStore';
 
 export function App() {
   const activeDevTab = useModeStore((state) => state.activeDevTab);
+  const workspaceView = useModeStore((state) => state.workspaceView);
   const fullPage = useModeStore((state) => state.fullPage);
   const sidebarOpen = useModeStore((state) => state.sidebarOpen);
   const setActiveDevTab = useModeStore((state) => state.setActiveDevTab);
+  const setWorkspaceView = useModeStore((state) => state.setWorkspaceView);
 
   const [runtimeInfo, setRuntimeInfo] = useState<RuntimeInfo>({
     appName: 'Sumi',
@@ -27,12 +33,57 @@ export function App() {
         setRuntimeInfo(info);
       }
     });
+
+    void (async () => {
+      try {
+        await useTreeStore.getState().loadTree();
+        await usePageStore.getState().refreshDbStatus();
+        if (!active) {
+          return;
+        }
+        const currentPageId = usePageStore.getState().activePage?.id;
+        if (!currentPageId) {
+          const pages = useTreeStore.getState().getFlatPageOrder();
+          if (pages[0]) {
+            await usePageStore.getState().openPage(pages[0].id);
+          }
+        }
+      } catch {
+        useTreeStore.setState({ loading: false });
+      }
+    })();
+
     return () => {
       active = false;
     };
   }, []);
 
   useEffect(() => {
+    const createAndOpenNewPage = async () => {
+      const sectionId = await useTreeStore.getState().ensureDefaultSection();
+      const pageId = await useTreeStore
+        .getState()
+        .createPage(sectionId, 'Untitled');
+      await usePageStore.getState().openPage(pageId);
+    };
+
+    const navigateRelativePage = async (delta: -1 | 1) => {
+      const pages = useTreeStore.getState().getFlatPageOrder();
+      if (pages.length === 0) {
+        return;
+      }
+      const activeId = usePageStore.getState().activePage?.id ?? null;
+      const currentIdx = pages.findIndex((p) => p.id === activeId);
+      const nextIdx =
+        currentIdx === -1
+          ? 0
+          : (currentIdx + delta + pages.length) % pages.length;
+      const target = pages[nextIdx];
+      if (target) {
+        await usePageStore.getState().openPage(target.id);
+      }
+    };
+
     const router = new InputRouter({
       getMode: () => useModeStore.getState().mode,
       onHover: (x, y, effectiveMode) => {
@@ -89,6 +140,30 @@ export function App() {
       onToggleFullPage: () => {
         useModeStore.getState().toggleFullPage();
       },
+      onToggleSidebar: () => {
+        useModeStore.getState().toggleSidebar();
+      },
+      onNewPage: () => {
+        void createAndOpenNewPage();
+      },
+      onNextPage: () => {
+        void navigateRelativePage(1);
+      },
+      onPrevPage: () => {
+        void navigateRelativePage(-1);
+      },
+      onZoomIn: () => {
+        usePageStore.getState().zoomIn();
+      },
+      onZoomOut: () => {
+        usePageStore.getState().zoomOut();
+      },
+      onZoomReset: () => {
+        usePageStore.getState().zoomReset();
+      },
+      onCheckpoint: () => {
+        void usePageStore.getState().createCheckpoint();
+      },
       onTelemetry: (telemetry) => {
         getActiveStripSurface()?.onTelemetry?.(telemetry);
       },
@@ -110,91 +185,83 @@ export function App() {
 
   const showSidebar = !fullPage && sidebarOpen;
 
+  if (import.meta.env.DEV && workspaceView === 'p0-spike') {
+    return (
+      <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-app)] text-[var(--text)]">
+        {showSidebar && (
+          <aside className="w-[260px] shrink-0 h-full border-r border-[var(--line)] bg-[var(--bg-app)] flex flex-col justify-between">
+            <div className="p-3 flex flex-col gap-4">
+              <div className="px-2 py-1 border-b border-[var(--line)] flex items-baseline justify-between">
+                <span className="text-[14px] font-semibold tracking-tight text-[var(--text)]">
+                  Sumi 墨
+                </span>
+                <span className="text-[12px] text-[var(--text-muted)]">
+                  P0 Spike
+                </span>
+              </div>
+
+              <nav className="flex flex-col gap-1" aria-label="Developer tools">
+                {tabs.map((tab) => {
+                  const active = activeDevTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveDevTab(tab.id)}
+                      className="relative h-[28px] px-3 rounded-[6px] text-left text-[13px] flex items-center"
+                      style={{
+                        backgroundColor: active
+                          ? 'var(--bg-raised)'
+                          : 'transparent',
+                        color: active ? 'var(--text)' : 'var(--text-muted)',
+                      }}
+                    >
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-1 bottom-1 w-[2px] bg-[var(--accent)]"
+                        />
+                      )}
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <button
+                type="button"
+                data-testid="back-to-workspace-btn"
+                onClick={() => setWorkspaceView('workspace')}
+                className="h-[28px] px-3 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] text-left"
+              >
+                Back to Workspace
+              </button>
+            </div>
+
+            <div className="h-[24px] px-3 border-t border-[var(--line)] flex items-center justify-between text-[12px] text-[var(--text-faint)]">
+              <span>
+                {runtimeInfo.appName} v{runtimeInfo.version}
+              </span>
+              <span>Offline</span>
+            </div>
+          </aside>
+        )}
+
+        <main className="flex-1 min-w-0 h-full">
+          {activeDevTab === 'pen-test' ? <PenTestPage /> : <FixtureRecorder />}
+        </main>
+
+        <PerfOverlay />
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-app)] text-[var(--text)]">
-      {showSidebar && (
-        <aside className="w-[260px] shrink-0 h-full border-r border-[var(--line)] bg-[var(--bg-app)] flex flex-col justify-between">
-          <div className="p-3 flex flex-col gap-4">
-            <div className="px-2 py-1 border-b border-[var(--line)] flex items-baseline justify-between">
-              <span className="text-[14px] font-semibold tracking-tight text-[var(--text)]">
-                Sumi 墨
-              </span>
-              <span className="text-[12px] text-[var(--text-muted)]">
-                P0 Spike
-              </span>
-            </div>
-
-            <nav className="flex flex-col gap-1" aria-label="Developer tools">
-              {tabs.map((tab) => {
-                const active = activeDevTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActiveDevTab(tab.id)}
-                    className="relative h-[28px] px-3 rounded-[6px] text-left text-[13px] flex items-center"
-                    style={{
-                      backgroundColor: active
-                        ? 'var(--bg-raised)'
-                        : 'transparent',
-                      color: active ? 'var(--text)' : 'var(--text-muted)',
-                    }}
-                  >
-                    {active && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute left-0 top-1 bottom-1 w-[2px] bg-[var(--accent)]"
-                      />
-                    )}
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className="px-2 pt-3 border-t border-[var(--line)] flex flex-col gap-1.5 text-[12px] text-[var(--text-muted)]">
-              <div className="flex justify-between">
-                <span>Perf overlay</span>
-                <span style={{ fontFamily: 'var(--font-code)' }}>
-                  Ctrl+Shift+F12
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>Full page</span>
-                <span style={{ fontFamily: 'var(--font-code)' }}>F11</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Free-draw</span>
-                <span style={{ fontFamily: 'var(--font-code)' }}>Ctrl+T</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Eraser</span>
-                <span style={{ fontFamily: 'var(--font-code)' }}>
-                  Alt / Ctrl+E
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>Lasso</span>
-                <span style={{ fontFamily: 'var(--font-code)' }}>
-                  Upper / F13
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="h-[24px] px-3 border-t border-[var(--line)] flex items-center justify-between text-[12px] text-[var(--text-faint)]">
-            <span>
-              {runtimeInfo.appName} v{runtimeInfo.version}
-            </span>
-            <span>Offline</span>
-          </div>
-        </aside>
-      )}
-
-      <main className="flex-1 min-w-0 h-full">
-        {activeDevTab === 'pen-test' ? <PenTestPage /> : <FixtureRecorder />}
+      {showSidebar && <Sidebar />}
+      <main className="flex-1 min-w-0 h-full overflow-hidden flex flex-col">
+        <RegisterPage />
       </main>
-
       <PerfOverlay />
     </div>
   );

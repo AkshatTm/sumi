@@ -4,19 +4,19 @@ The agent's working memory. Read at the start of every session and every phase; 
 
 ## Current state
 
-| Field             | Value                                                             |
-| ----------------- | ----------------------------------------------------------------- |
-| Current phase     | P0 · Pen and GPU spike                                            |
-| Current task      | Automated checks passed — merging to `main` and tagging `p0-done` |
-| Last green commit | `phase/p0-pen-gpu-spike`                                          |
-| Last updated      | 2026-12-08                                                        |
+| Field             | Value                                                         |
+| ----------------- | ------------------------------------------------------------- |
+| Current phase     | P1 · Database and shell                                       |
+| Current task      | Automated checks passed — pushing to CI and merging `p1-done` |
+| Last green commit | `phase/p1-database-shell`                                     |
+| Last updated      | 2026-12-08                                                    |
 
 ## Phase status
 
 | Phase                             | Status                  | Automated checks                                              | Human checks          | Merged    |
 | --------------------------------- | ----------------------- | ------------------------------------------------------------- | --------------------- | --------- |
 | P0 · Pen and GPU spike            | Automated checks passed | Passed (`wasm`, `build`, `lint`, `test`, `bench`, `ui-check`) | `PENDING` (`H1`–`H5`) | `p0-done` |
-| P1 · Database and shell           | Not started             | —                                                             | —                     | —         |
+| P1 · Database and shell           | Automated checks passed | Passed (`wasm`, `build`, `lint`, `test`, `ui-check`)          | `PENDING` (`H6`–`H7`) | `p1-done` |
 | P2 · Typed editor                 | Not started             | —                                                             | —                     | —         |
 | P3 · Ink engine and writing strip | Not started             | —                                                             | —                     | —         |
 | P4 · Free-draw mode               | Not started             | —                                                             | —                     | —         |
@@ -24,6 +24,16 @@ The agent's working memory. Read at the start of every session and every phase; 
 | P6 · Polish and export            | Not started             | —                                                             | —                     | —         |
 
 Status values: Not started · In progress · Automated checks passed · Done (human checks passed) · Blocked.
+
+## P1 Task List
+
+| Task                                                                                                                                                                                               | Track              | Requirement IDs                                               | Proving test / check                                                                                       | Status |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------ |
+| P1.1 Shared contracts, `ink-core` DEFLATE blob helpers, P1 dependencies                                                                                                                            | Orchestrator       | `DB-01`, `NV-01`                                              | `cargo check --workspace` + `pnpm exec biome check .`                                                      | Done   |
+| P1.2 SQLite schema (`001_initial.sql`), WAL + `quick_check`, repository CRUD, `save_page` transaction & stale rev check, drafts, checkpoints                                                       | B (`src-tauri/**`) | `DB-01`, `DB-02`, `DB-03`, `DB-05`, `PG-04`, `NF-07`, `NF-09` | `cargo test -p sumi` (`db_tests.rs`, child-process crash test, 1,000-page load < 100 ms)                   | Done   |
+| P1.3 Daily online SQLite backup, 14-copy pruning, restore latest backup, 30-day trash purge                                                                                                        | B (`src-tauri/**`) | `DB-05`, `DB-06`, `NF-07`                                     | `cargo test -p sumi` (backup/restore & pruning tests)                                                      | Done   |
+| P1.4 IPC client + in-memory fallback, serialized `SaveQueue`, `treeStore`, `pageStore`, P1 shortcuts (`Ctrl+Q` blocked, `Ctrl+N`, `Ctrl+Tab`, `Ctrl+S`, `F11`, zoom)                               | C (`app/**`)       | `DB-02`, `DB-03`, `NV-01`, `NV-02`, `NV-08`                   | `vitest run` (`saveQueue.test.ts`, `inputRouter.test.ts`)                                                  | Done   |
+| P1.5 Virtualized resizable `Sidebar` (`fractional-indexing` drag reorder, trash drawer, status bar) & `RegisterPage` (760 px centered, muted red margin, per-notebook rule lines, auto title+date) | C (`app/**`)       | `PG-01`, `PG-02`, `PG-04`, `NV-01`, `NV-08`, `IN-01`, `IN-02` | `vitest run` (`sidebarTree.test.tsx`, `registerPage.test.tsx`) + `vite build` + Chrome DevTools inspection | Done   |
 
 ## P0 Task List
 
@@ -40,30 +50,46 @@ Status values: Not started · In progress · Automated checks passed · Done (hu
 
 Add a row when a requirement is implemented. IDs from `docs/PRD.md`.
 
-| Requirement | Phase | Status                                      | Tests                                                                                                    | Commit                   |
-| ----------- | ----- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------ |
-| `IN-01`     | P0    | Automated pass (real HS64 in `H1`)          | `app/tests/inputRouter.test.ts` (pen never clicks/focuses/contextmenu)                                   | `phase/p0-pen-gpu-spike` |
-| `IN-02`     | P0    | Automated pass                              | `app/tests/inputRouter.test.ts` (mouse/touch passthrough)                                                | `phase/p0-pen-gpu-spike` |
-| `IN-04`     | P0    | Automated pass (real barrel button in `H2`) | `app/tests/inputRouter.test.ts` (`buttons & 2` and `F13` lasso)                                          | `phase/p0-pen-gpu-spike` |
-| `IN-06`     | P0    | Automated pass                              | `app/tests/inputRouter.test.ts` (mouse down in writing strip raises banner)                              | `phase/p0-pen-gpu-spike` |
-| `IN-07`     | P0    | Automated pass                              | `app/tests/inputRouter.test.ts` (hover updates coordinates & mode imperatively)                          | `phase/p0-pen-gpu-spike` |
-| `WS-07`     | P0    | Automated pass                              | `crates/ink-core/tests/p0_tests.rs` (`ws07_constant_stroke_width_invariant_across_5x_geometry_scale`)    | `phase/p0-pen-gpu-spike` |
-| `NF-01`     | P0    | Automated pass (latency by eye in `H3`)     | `app/tests/inkRenderer.test.ts`, `app/tests/perfTracker.test.ts`, `crates/ink-core/benches/ink_bench.rs` | `phase/p0-pen-gpu-spike` |
-| `NF-06`     | P0    | Automated pass (real NVIDIA check in `H4`)  | `app/tests/inkRenderer.test.ts`, `src-tauri/tauri.conf.json` (`--force_high_performance_gpu`)            | `phase/p0-pen-gpu-spike` |
-| `NF-08`     | P0    | Automated pass                              | `src-tauri/tauri.conf.json` CSP (`self` + `wasm-unsafe-eval`), zero external assets                      | `phase/p0-pen-gpu-spike` |
-| `NF-10`     | P0    | Automated pass                              | `app/tests/perfTracker.test.ts`, `app/tests/inputRouter.test.ts` (`Ctrl+Shift+F12`)                      | `phase/p0-pen-gpu-spike` |
+| Requirement | Phase | Status                                      | Tests                                                                                                                           | Commit                    |
+| ----------- | ----- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `IN-01`     | P0    | Automated pass (real HS64 in `H1`)          | `app/tests/inputRouter.test.ts` (pen never clicks/focuses/contextmenu)                                                          | `phase/p0-pen-gpu-spike`  |
+| `IN-02`     | P0    | Automated pass                              | `app/tests/inputRouter.test.ts` (mouse/touch passthrough)                                                                       | `phase/p0-pen-gpu-spike`  |
+| `IN-04`     | P0    | Automated pass (real barrel button in `H2`) | `app/tests/inputRouter.test.ts` (`buttons & 2` and `F13` lasso)                                                                 | `phase/p0-pen-gpu-spike`  |
+| `IN-06`     | P0    | Automated pass                              | `app/tests/inputRouter.test.ts` (mouse down in writing strip raises banner)                                                     | `phase/p0-pen-gpu-spike`  |
+| `IN-07`     | P0    | Automated pass                              | `app/tests/inputRouter.test.ts` (hover updates coordinates & mode imperatively)                                                 | `phase/p0-pen-gpu-spike`  |
+| `WS-07`     | P0    | Automated pass                              | `crates/ink-core/tests/p0_tests.rs` (`ws07_constant_stroke_width_invariant_across_5x_geometry_scale`)                           | `phase/p0-pen-gpu-spike`  |
+| `NF-01`     | P0    | Automated pass (latency by eye in `H3`)     | `app/tests/inkRenderer.test.ts`, `app/tests/perfTracker.test.ts`, `crates/ink-core/benches/ink_bench.rs`                        | `phase/p0-pen-gpu-spike`  |
+| `NF-06`     | P0    | Automated pass (real NVIDIA check in `H4`)  | `app/tests/inkRenderer.test.ts`, `src-tauri/tauri.conf.json` (`--force_high_performance_gpu`)                                   | `phase/p0-pen-gpu-spike`  |
+| `NF-08`     | P0    | Automated pass                              | `src-tauri/tauri.conf.json` CSP (`self` + `wasm-unsafe-eval`), zero external assets                                             | `phase/p0-pen-gpu-spike`  |
+| `NF-10`     | P0    | Automated pass                              | `app/tests/perfTracker.test.ts`, `app/tests/inputRouter.test.ts` (`Ctrl+Shift+F12`)                                             | `phase/p0-pen-gpu-spike`  |
+| `DB-01`     | P1    | Automated pass                              | `src-tauri/tests/db_tests.rs` (`settings_and_resolve_db_path_and_choose_db_folder`)                                             | `phase/p1-database-shell` |
+| `DB-02`     | P1    | Automated pass                              | `src-tauri/tests/db_tests.rs` (`save_page_atomic_and_stale_revision_rejection`), `app/tests/saveQueue.test.ts`                  | `phase/p1-database-shell` |
+| `DB-03`     | P1    | Automated pass                              | `src-tauri/tests/db_tests.rs` (`checkpoints_prune_unlabelled_beyond_50_and_restore_version`), `app/tests/registerPage.test.tsx` | `phase/p1-database-shell` |
+| `DB-05`     | P1    | Automated pass                              | `src-tauri/tests/db_tests.rs` (`trash_restore_and_30_day_purge`), `app/tests/sidebarTree.test.tsx`                              | `phase/p1-database-shell` |
+| `DB-06`     | P1    | Automated pass                              | `src-tauri/tests/db_tests.rs` (`backup_14_copy_pruning_backup_if_due_and_restore_latest`)                                       | `phase/p1-database-shell` |
+| `PG-01`     | P1    | Automated pass (visual check in `H6`)       | `app/tests/registerPage.test.tsx` (760 px centered register, muted red margin, horizontal rules)                                | `phase/p1-database-shell` |
+| `PG-02`     | P1    | Automated pass                              | `app/tests/registerPage.test.tsx` (automatic title + formatted date)                                                            | `phase/p1-database-shell` |
+| `PG-04`     | P1    | Automated pass                              | `src-tauri/tests/db_tests.rs`, `app/tests/registerPage.test.tsx` (per-notebook rule spacing)                                    | `phase/p1-database-shell` |
+| `NV-01`     | P1    | Automated pass                              | `app/tests/sidebarTree.test.tsx` (1,000-page virtualization, CRUD, fractional-indexing drag reorder)                            | `phase/p1-database-shell` |
+| `NV-02`     | P1    | Automated pass                              | `app/tests/registerPage.test.tsx` (`Ctrl+N`, `Ctrl+Tab`, `Ctrl+Shift+Tab`)                                                      | `phase/p1-database-shell` |
+| `NV-03`     | P1    | Partial (`Ctrl+Q` quit blocked)             | `app/tests/inputRouter.test.ts`, `app/tests/registerPage.test.tsx` (`Ctrl+Q` prevented)                                         | `phase/p1-database-shell` |
+| `NV-08`     | P1    | Automated pass                              | `app/tests/registerPage.test.tsx`, `app/tests/inputRouter.test.ts` (`Ctrl+Shift+S`, `F11`, zoom)                                | `phase/p1-database-shell` |
+| `NF-07`     | P1    | Automated pass (Tauri kill check in `H7`)   | `src-tauri/tests/db_tests.rs` (`crash_recovery_child_process_abort`)                                                            | `phase/p1-database-shell` |
+| `NF-09`     | P1    | Automated pass                              | `src-tauri/tests/db_tests.rs` (`list_tree_1000_pages_under_100ms`)                                                              | `phase/p1-database-shell` |
 
 ## Human checks
 
 Checks only the user can do (real HS64 pen, visual feel, latency by eye). The agent adds them and keeps working; the user ticks them.
 
-| #   | Phase | Check                                                          | How to check                                                              | Status  |
-| --- | ----- | -------------------------------------------------------------- | ------------------------------------------------------------------------- | ------- |
-| H1  | P0    | HS64 reports `pointerType = 'pen'`; touchpad reports `mouse`   | Open the P0 test page, move pen and touchpad                              | PENDING |
-| H2  | P0    | Upper pen button shows `buttons & 2` (or `F13` fallback works) | Hold the button over the test page                                        | PENDING |
-| H3  | P0    | Ink appears with no visible lag                                | Write fast on the test page                                               | PENDING |
-| H4  | P0    | GPU adapter shows NVIDIA                                       | Read the adapter label on the test page                                   | PENDING |
-| H5  | P0    | Record 20 real handwriting fixture lines                       | Use the fixture recorder; save to `crates/ink-core/fixtures/handwriting/` | PENDING |
+| #   | Phase | Check                                                           | How to check                                                              | Status  |
+| --- | ----- | --------------------------------------------------------------- | ------------------------------------------------------------------------- | ------- |
+| H1  | P0    | HS64 reports `pointerType = 'pen'`; touchpad reports `mouse`    | Open the P0 test page, move pen and touchpad                              | PENDING |
+| H2  | P0    | Upper pen button shows `buttons & 2` (or `F13` fallback works)  | Hold the button over the test page                                        | PENDING |
+| H3  | P0    | Ink appears with no visible lag                                 | Write fast on the test page                                               | PENDING |
+| H4  | P0    | GPU adapter shows NVIDIA                                        | Read the adapter label on the test page                                   | PENDING |
+| H5  | P0    | Record 20 real handwriting fixture lines                        | Use the fixture recorder; save to `crates/ink-core/fixtures/handwriting/` | PENDING |
+| H6  | P1    | Visual check of centered 760 px ruled register & sidebar layout | Launch `pnpm dev`, check sidebar resize, red margin line, rules, and zoom | PENDING |
+| H7  | P1    | Real Tauri force-quit mid-edit durability check                 | Edit a page in the desktop app, kill `sumi.exe` in Task Manager, reopen   | PENDING |
 
 ## Decisions
 
@@ -94,6 +120,7 @@ Checks only the user can do (real HS64 pen, visual feel, latency by eye). The ag
 9. Hardware/visual checks (HS64 pen, GPU feel) go to `Human checks` as `PENDING`; automated suites use synthetic `PointerEvent`s and Hershey Simplex synthetic handwriting fixtures.
 10. Work proceeds strictly phase by phase (`P0` → `P6`), test-first, with frequent green commits pushed to GitHub and verified via CI before merging and tagging `p<n>-done`.
 
-| Date       | Phase                  | Done                                                                                                                                                                                                                                                                                                | Checks output (summary)                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ---------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2026-12-08 | P0 · Pen and GPU spike | Completed P0 workspace, `ink-core` tessellation/codec/WASM + 20 synthetic Hershey Simplex fixtures, Tauri 2 shell (`--force_high_performance_gpu`, tracing, icons, fixture IPC), Input Router (`IN-01`), WebGPU live ink + Canvas 2D fallback, `PerfOverlay`, `PenTestPage`, and `FixtureRecorder`. | `pnpm wasm` (exit 0); `pnpm --filter sumi build` (`tsc --noEmit` + Vite 45 modules, exit 0); `pnpm lint` (Biome 41 files, clippy `-- -D warnings`, `cargo fmt --check`, exit 0); `pnpm test` (`ink-core` 8 passed, `sumi_lib` 4 passed, Vitest 4 files / 23 tests passed); `cargo bench -p ink-core -- --test` (3 benchmarks ok); browser check (`http://localhost:1420` 0 console errors, WebGPU active); zero-comment audit clean. |
+| Date       | Phase                   | Done                                                                                                                                                                                                                                                                                                | Checks output (summary)                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-08 | P1 · Database and shell | Implemented SQLite persistence (`001_initial.sql`, WAL, `quick_check`, 26 new IPC commands, 30-day trash, daily online backups with 14-copy pruning, checkpoints), serialized `SaveQueue`, virtualized resizable `Sidebar` (`fractional-indexing`), 760 px ruled `RegisterPage`, and P1 shortcuts.  | `pnpm wasm` (exit 0); `pnpm --filter sumi build` (`tsc --noEmit` + Vite 60 modules, exit 0); `pnpm lint` (Biome 49 files, clippy `-- -D warnings`, `cargo fmt --check`, exit 0); `pnpm test` (`ink-core` 9 passed, `sumi_lib` 4 passed, `db_tests` 13 passed including 1,000-page < 100 ms & child-process `abort()` crash test, Vitest 7 files / 35 tests passed); browser check (`http://localhost:1420` 0 console errors); zero-comment audit clean. |
+| 2026-12-08 | P0 · Pen and GPU spike  | Completed P0 workspace, `ink-core` tessellation/codec/WASM + 20 synthetic Hershey Simplex fixtures, Tauri 2 shell (`--force_high_performance_gpu`, tracing, icons, fixture IPC), Input Router (`IN-01`), WebGPU live ink + Canvas 2D fallback, `PerfOverlay`, `PenTestPage`, and `FixtureRecorder`. | `pnpm wasm` (exit 0); `pnpm --filter sumi build` (`tsc --noEmit` + Vite 45 modules, exit 0); `pnpm lint` (Biome 41 files, clippy `-- -D warnings`, `cargo fmt --check`, exit 0); `pnpm test` (`ink-core` 8 passed, `sumi_lib` 4 passed, Vitest 4 files / 23 tests passed); `cargo bench -p ink-core -- --test` (3 benchmarks ok); browser check (`http://localhost:1420` 0 console errors, WebGPU active); zero-comment audit clean.                    |

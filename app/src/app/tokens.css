@@ -26,6 +26,7 @@
   --callout-note: #8b8f96;
   --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-code: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+  --rule-spacing: 28px;
 }
 
 @theme {

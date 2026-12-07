@@ -70,6 +70,14 @@ fn read_i32_le(bytes: &[u8], cursor: &mut usize) -> Result<i32, InkCoreError> {
     Ok(i32::from_le_bytes(arr))
 }
 
+pub fn compress_blob(data: &[u8]) -> Vec<u8> {
+    compress_to_vec(data, 6)
+}
+
+pub fn decompress_blob(bytes: &[u8]) -> Result<Vec<u8>, InkCoreError> {
+    decompress_to_vec(bytes).map_err(|_| InkCoreError::CodecDecodeFailed)
+}
+
 pub fn encode_strokes(strokes: &[Stroke]) -> Vec<u8> {
     let mut raw = Vec::new();
     write_uvarint(&mut raw, strokes.len() as u64);
@@ -185,5 +193,14 @@ mod tests {
             assert_eq!(decoded, v);
             assert_eq!(cursor, buf.len());
         }
+    }
+
+    #[test]
+    fn compress_and_decompress_blob_round_trip() {
+        let payload = br#"{"type":"doc","content":[{"type":"paragraph"}]}"#;
+        let compressed = compress_blob(payload);
+        let restored = decompress_blob(&compressed).unwrap();
+        assert_eq!(restored.as_slice(), payload);
+        assert!(decompress_blob(&[0xff, 0x00, 0xab]).is_err());
     }
 }
