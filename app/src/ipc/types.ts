@@ -191,3 +191,28 @@ export interface DetectedShapePayload {
   kind: ShapeKindName;
   points: number[];
 }
+
+export type SearchMatchField = 'title' | 'body' | 'code' | 'ink' | 'callout';
+
+export interface SearchHit {
+  pageId: string;
+  title: string;
+  notebookName: string;
+  sectionName: string;
+  snippet: string;
+  blockId: string | null;
+  matchedField: SearchMatchField;
+}
+
+export interface BacklinkSummary {
+  pageId: string;
+  title: string;
+  notebookName: string;
+  sectionName: string;
+}
+
+export interface RecognitionStatus {
+  available: boolean;
+  pendingCount: number;
+  message: string | null;
+}

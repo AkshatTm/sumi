@@ -4,12 +4,12 @@ The agent's working memory. Read at the start of every session and every phase; 
 
 ## Current state
 
-| Field             | Value                                                         |
-| ----------------- | ------------------------------------------------------------- |
-| Current phase     | P4 · Free-draw mode                                           |
-| Current task      | Automated checks passed — pushing to CI and tagging `p4-done` |
-| Last green commit | `phase/p4-free-draw`                                          |
-| Last updated      | 2026-12-08                                                    |
+| Field             | Value                                                   |
+| ----------------- | ------------------------------------------------------- |
+| Current phase     | P5 · Find everything                                    |
+| Current task      | P5.1 Shared contracts, WinRT spike, search & navigation |
+| Last green commit | `phase/p4-free-draw`                                    |
+| Last updated      | 2026-12-08                                              |
 
 ## Phase status
 
@@ -20,7 +20,7 @@ The agent's working memory. Read at the start of every session and every phase; 
 | P2 · Typed editor                 | Automated checks passed | Passed (`wasm`, `build`, `lint`, `test`, `ui-check`)          | `PENDING` (`H8`)        | `p2-done` |
 | P3 · Ink engine and writing strip | Automated checks passed | Passed (`wasm`, `build`, `lint`, `test`, `bench`, `ui-check`) | `PENDING` (`H9`–`H11`)  | `p3-done` |
 | P4 · Free-draw mode               | Automated checks passed | Passed (`wasm`, `build`, `lint`, `test`, `bench`, `ui-check`) | `PENDING` (`H12`–`H13`) | `p4-done` |
-| P5 · Find everything              | Not started             | —                                                             | —                       | —         |
+| P5 · Find everything              | In progress             | —                                                             | —                       | —         |
 | P6 · Polish and export            | Not started             | —                                                             | —                       | —         |
 
 Status values: Not started · In progress · Automated checks passed · Done (human checks passed) · Blocked.
@@ -32,6 +32,14 @@ Status values: Not started · In progress · Automated checks passed · Done (hu
 | P4.1 Shape detection shared contract                                                                                                                                                                                                              | Orchestrator             | `FD-05`                                             | `pnpm exec biome check .`                                                        | Done   |
 | P4.2 `ink-core` `shape.rs` (`Line`, `Arrow`, `Rect`, `Ellipse`) + `detect_shape_wasm` + `p4_tests.rs` & bench                                                                                                                                     | A (`crates/ink-core/**`) | `FD-05`                                             | `cargo test -p ink-core` (`p4_tests.rs`, `proptest`) + `cargo bench -p ink-core` | Done   |
 | P4.3 `FreeDrawOverlay`, `SketchView` (whole-rule growth, draw-only dashed border), block-anchored strokes, shape assist (400 ms hold, `Shift` bypass), lasso move/copy/paste/delete, free-draw eraser, `Ctrl+Z` undo, and P4 Quick Sort gate test | C (`app/**`)             | `FD-01`–`FD-06`, `IN-03`, `ER-01`, `ER-02`, `DB-02` | `vitest run` (`freeDraw.test.tsx`) + `vite build` + Chrome DevTools inspection   | Done   |
+
+## P5 Task List
+
+| Task                                                                                                                                                                                             | Track              | Requirement IDs                             | Proving test / check                                                | Status      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ | ------------------------------------------- | ------------------------------------------------------------------- | ----------- |
+| P5.1 Shared IPC contracts (`SearchHit`, `BacklinkSummary`, `RecognitionStatus`) + `windows` WinRT crate dependency                                                                               | Orchestrator       | `RC-01`, `RC-02`, `NV-06`, `NV-07`          | `cargo check -p sumi` + `pnpm exec biome check .`                   | Done        |
+| P5.2 WinRT `InkRecognizerContainer` spike, background recognition worker, FTS5 `search` (`ink_text` + callouts), `list_backlinks` & IPC                                                          | B (`src-tauri/**`) | `RC-01`, `RC-02`, `NV-06`, `NV-07`          | `cargo test -p sumi recognition_spike` + `p5_tests.rs`              | In progress |
+| P5.3 `QuickSwitcher` (`Ctrl+Q`), `SearchModal` (`Ctrl+Shift+F`), `FindOnPageBar` (`Ctrl+F`), `TocModal` (`Ctrl+R`), `PageLink` (`Ctrl+K`) & Backlinks, `HistoryModal` (`Ctrl+H`) + auto-versions | C (`app/**`)       | `NV-03`, `NV-05`, `NV-06`, `NV-07`, `DB-04` | `vitest run` (`findAndNavigate.test.tsx`) + `vite build` + UI check | In progress |
 
 ## P3 Task List
 

@@ -27,3 +27,6 @@ tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ulid = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = ["Foundation", "Foundation_Collections", "Foundation_Numerics", "UI_Input_Inking", "Win32_System_Com", "Win32_System_WinRT"] }
