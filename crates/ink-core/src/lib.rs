@@ -3,6 +3,7 @@ pub mod codec;
 pub mod gesture;
 pub mod layout;
 pub mod normalize;
+pub mod shape;
 pub mod smooth;
 pub mod tessellate;
 pub mod types;
@@ -18,6 +19,7 @@ pub use layout::{
 pub use normalize::{
     join_words, normalize_line, normalize_line_with_breaks, size_level_factor, split_word,
 };
+pub use shape::detect_shape;
 pub use smooth::{smooth_stroke, smooth_strokes};
 pub use tessellate::{outline_path, tessellate};
 pub use types::{

@@ -1,6 +1,7 @@
 use criterion::{criterion_group, criterion_main, Criterion};
 use ink_core::codec::{decode_strokes, encode_strokes};
 use ink_core::normalize::normalize_line;
+use ink_core::shape::detect_shape;
 use ink_core::tessellate::{outline_path, tessellate};
 use ink_core::{Calibration, CommitResult, FixtureLine, LayoutParams, Point, SizeLevel, Stroke};
 use std::fs;
@@ -106,6 +107,45 @@ fn bench_ink_core(c: &mut Criterion) {
                 let _svg = outline_path(&decoded, 1.8).unwrap();
             }
         })
+    });
+
+    let rect_stroke = Stroke {
+        points: vec![
+            (0..=20)
+                .map(|i| Point {
+                    x: (i as f32) * 5.0,
+                    y: 20.0,
+                    t: i as f32,
+                })
+                .collect::<Vec<_>>(),
+            (1..=16)
+                .map(|i| Point {
+                    x: 100.0,
+                    y: 20.0 + (i as f32) * 5.0,
+                    t: (20 + i) as f32,
+                })
+                .collect::<Vec<_>>(),
+            (1..=20)
+                .map(|i| Point {
+                    x: 100.0 - (i as f32) * 5.0,
+                    y: 100.0,
+                    t: (36 + i) as f32,
+                })
+                .collect::<Vec<_>>(),
+            (1..=16)
+                .map(|i| Point {
+                    x: 0.0,
+                    y: 100.0 - (i as f32) * 5.0,
+                    t: (56 + i) as f32,
+                })
+                .collect::<Vec<_>>(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+    };
+    c.bench_function("detect_shape_rect", |b| {
+        b.iter(|| detect_shape(black_box(&rect_stroke), black_box(450.0)))
     });
 }
 
