@@ -8,15 +8,26 @@ import {
   getPage,
   listTemplates,
   restoreLatestBackup,
+  savePage,
   upsertTemplate,
 } from '../ipc/client';
 import type {
   DbStatus,
   HeadingRecord,
+  InkWordRecord,
   PageData,
   TemplateRecord,
 } from '../ipc/types';
+import { outlineFromEncoded, recordOpenBatchTiming } from '../strip/inkEngine';
+import {
+  clampInkColor,
+  type InkWordCacheEntry,
+  toInkWordRecord,
+  useInkStore,
+} from './inkStore';
 import { SaveQueue, type SaveStatus } from './saveQueue';
+import { useSettingsStore } from './settingsStore';
+import { clampSizeLevel } from './sizeStore';
 import { useTreeStore } from './treeStore';
 
 const MIN_ZOOM = 0.5;
@@ -135,6 +146,71 @@ function extractHeadings(docJson: string): HeadingRecord[] {
   }
 }
 
+function collectInkIdsFromNode(node: JsonNode, ids: Set<string>): void {
+  if (node.type === 'inkWord' && typeof node.attrs?.id === 'string') {
+    if (node.attrs.id.length > 0) {
+      ids.add(node.attrs.id);
+    }
+  }
+  if (Array.isArray(node.content)) {
+    for (const child of node.content) {
+      collectInkIdsFromNode(child, ids);
+    }
+  }
+}
+
+function collectReferencedInkWordIds(docJson: string): Set<string> {
+  const ids = new Set<string>();
+  try {
+    const parsed = JSON.parse(docJson) as JsonNode;
+    collectInkIdsFromNode(parsed, ids);
+  } catch {
+    return ids;
+  }
+  return ids;
+}
+
+function collectInkSyncDelta(
+  docJson: string,
+  pageId: string,
+): { inkUpserts: InkWordRecord[]; inkDeletes: string[] } {
+  const inkState = useInkStore.getState();
+  if (
+    inkState.words.size === 0 &&
+    inkState.savedWordIds.size === 0 &&
+    inkState.dirtyWordIds.size === 0
+  ) {
+    return { inkUpserts: [], inkDeletes: [] };
+  }
+
+  const referencedIds = collectReferencedInkWordIds(docJson);
+  const inkUpserts: InkWordRecord[] = [];
+  const inkDeletes: string[] = [];
+
+  for (const id of referencedIds) {
+    if (inkState.dirtyWordIds.has(id) || !inkState.savedWordIds.has(id)) {
+      const entry = inkState.words.get(id);
+      if (entry) {
+        inkUpserts.push(toInkWordRecord(entry, pageId));
+      }
+    }
+  }
+
+  for (const id of inkState.savedWordIds) {
+    if (!referencedIds.has(id)) {
+      inkDeletes.push(id);
+    }
+  }
+
+  for (const id of inkState.dirtyWordIds) {
+    if (!referencedIds.has(id) && !inkState.savedWordIds.has(id)) {
+      inkDeletes.push(id);
+    }
+  }
+
+  return { inkUpserts, inkDeletes };
+}
+
 export interface PageState {
   activePage: PageData | null;
   saveStatus: SaveStatus;
@@ -144,6 +220,7 @@ export interface PageState {
   checkpointNotice: string | null;
   templates: TemplateRecord[];
   loading: boolean;
+  lastPageOpenMs: number | null;
   openPage: (id: string | null) => Promise<void>;
   flushSave: () => Promise<void>;
   updateTitle: (title: string) => void;
@@ -173,6 +250,22 @@ let openSeq = 0;
 
 const saveQueue = new SaveQueue({
   debounceMs: 300,
+  saveFn: async (payload) => {
+    const inkState = useInkStore.getState();
+    const expectedVersions = new Map<string, number>();
+    for (const w of payload.inkUpserts) {
+      expectedVersions.set(w.id, inkState.wordVersions.get(w.id) ?? 0);
+    }
+    const newRev = await savePage(payload);
+    if (useInkStore.getState().pageId === payload.id) {
+      useInkStore.getState().markSaved(
+        payload.inkUpserts.map((w) => w.id),
+        payload.inkDeletes,
+        expectedVersions,
+      );
+    }
+    return newRev;
+  },
   onStatusChange: (status, error) => {
     usePageStore.setState({ saveStatus: status, saveError: error });
   },
@@ -201,6 +294,7 @@ export const usePageStore = create<PageState>((set, get) => ({
   checkpointNotice: null,
   templates: [],
   loading: false,
+  lastPageOpenMs: null,
 
   openPage: async (id) => {
     const seq = ++openSeq;
@@ -219,11 +313,13 @@ export const usePageStore = create<PageState>((set, get) => ({
 
     if (id === null) {
       saveQueue.reset('', 0);
+      useInkStore.getState().loadPageInk(null, [], []);
       set({
         activePage: null,
         saveStatus: 'saved',
         saveError: null,
         loading: false,
+        lastPageOpenMs: null,
       });
       return;
     }
@@ -234,12 +330,47 @@ export const usePageStore = create<PageState>((set, get) => ({
       if (seq !== openSeq) {
         return;
       }
+      const decodeStart = performance.now();
+      const strokeWidths = useSettingsStore.getState().strokeWidths;
+      const decodedWords: InkWordCacheEntry[] =
+        page.inkWords.length > 0
+          ? await Promise.all(
+              page.inkWords.map(async (record) => {
+                const level = clampSizeLevel(record.sizeLevel);
+                const strokeWidth = strokeWidths[level];
+                const svgPath = await outlineFromEncoded(
+                  record.strokes,
+                  strokeWidth,
+                );
+                return {
+                  id: record.id,
+                  pageId: record.pageId,
+                  sizeLevel: level,
+                  color: clampInkColor(record.color),
+                  width: record.width,
+                  height: record.height,
+                  baseline: record.baseline,
+                  strokesBytes: [...record.strokes],
+                  rawStrokesBytes: [...record.rawStrokes],
+                  svgPath,
+                  recognizedText: record.recognizedText,
+                };
+              }),
+            )
+          : [];
+      const openDurationMs = performance.now() - decodeStart;
+      if (seq !== openSeq) {
+        return;
+      }
+      recordOpenBatchTiming(openDurationMs);
+      useInkStore.getState().loadPageInk(page.id, decodedWords, page.sketches);
       saveQueue.reset(page.id, page.rev);
       set({
         activePage: page,
         saveStatus: 'saved',
         saveError: null,
         loading: false,
+        lastPageOpenMs: openDurationMs,
       });
     } catch (error) {
       if (seq !== openSeq) {
@@ -268,12 +399,16 @@ export const usePageStore = create<PageState>((set, get) => ({
       },
     });
     useTreeStore.getState().updatePageTitleLocal(activePage.id, title);
+    const { inkUpserts, inkDeletes } = collectInkSyncDelta(
+      activePage.docJson,
+      activePage.id,
+    );
     saveQueue.enqueue({
       id: activePage.id,
       title,
       docJson: activePage.docJson,
-      inkUpserts: [],
-      inkDeletes: [],
+      inkUpserts,
+      inkDeletes,
       sketchUpserts: [],
       sketchDeletes: [],
       headings: extractHeadings(activePage.docJson),
@@ -292,12 +427,16 @@ export const usePageStore = create<PageState>((set, get) => ({
         docJson,
       },
     });
+    const { inkUpserts, inkDeletes } = collectInkSyncDelta(
+      docJson,
+      activePage.id,
+    );
     saveQueue.enqueue({
       id: activePage.id,
       title: activePage.title,
       docJson,
-      inkUpserts: [],
-      inkDeletes: [],
+      inkUpserts,
+      inkDeletes,
       sketchUpserts: [],
       sketchDeletes: [],
       headings: extractHeadings(docJson),
@@ -315,12 +454,16 @@ export const usePageStore = create<PageState>((set, get) => ({
         docJson,
       },
     });
+    const { inkUpserts, inkDeletes } = collectInkSyncDelta(
+      docJson,
+      activePage.id,
+    );
     saveQueue.enqueue({
       id: activePage.id,
       title: activePage.title,
       docJson,
-      inkUpserts: [],
-      inkDeletes: [],
+      inkUpserts,
+      inkDeletes,
       sketchUpserts: [],
       sketchDeletes: [],
       headings,
@@ -421,6 +564,7 @@ export const usePageStore = create<PageState>((set, get) => ({
   reset: () => {
     openSeq += 1;
     saveQueue.reset('', 0);
+    useInkStore.getState().reset();
     set({
       activePage: null,
       saveStatus: 'saved',
@@ -430,6 +574,7 @@ export const usePageStore = create<PageState>((set, get) => ({
       checkpointNotice: null,
       templates: [],
       loading: false,
+      lastPageOpenMs: null,
     });
   },
 }));

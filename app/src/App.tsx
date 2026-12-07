@@ -6,8 +6,17 @@ import {
 } from './app/commands';
 import { FixtureRecorder } from './dev/FixtureRecorder';
 import { PenTestPage } from './dev/PenTestPage';
+import {
+  canSplitInkWordAtSelection,
+  splitInkWordAtSelection,
+} from './editor/extensions/BlockActions';
 import { InputRouter } from './input/inputRouter';
-import { getActiveStripSurface } from './input/stripSurfaceBridge';
+import {
+  getActivePageSurface,
+  getActiveStripSurface,
+  getStripControl,
+  type StripSurfaceHandler,
+} from './input/stripSurfaceBridge';
 import { getRuntimeInfo } from './ipc/client';
 import type { RuntimeInfo } from './ipc/types';
 import { RegisterPage } from './page/RegisterPage';
@@ -19,7 +28,28 @@ import { Sidebar } from './sidebar/Sidebar';
 import { useEditorUiStore } from './stores/editorUiStore';
 import { type DevTab, useModeStore } from './stores/modeStore';
 import { usePageStore } from './stores/pageStore';
+import { useSettingsStore } from './stores/settingsStore';
 import { useTreeStore } from './stores/treeStore';
+import { CalibrationModal } from './strip/CalibrationModal';
+
+function isInputFocusedOutsideEditor(target: Element | null): boolean {
+  if (!target) {
+    return false;
+  }
+  if (target.closest('.cm-editor') !== null) {
+    return true;
+  }
+  if (target.closest('.ProseMirror') !== null) {
+    return false;
+  }
+  const tag = target.tagName;
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    target.hasAttribute('data-sumi-toggle-summary')
+  );
+}
 
 export function App() {
   const activeDevTab = useModeStore((state) => state.activeDevTab);
@@ -39,6 +69,9 @@ export function App() {
   const setTemplatePickerOpen = useEditorUiStore(
     (state) => state.setTemplatePickerOpen,
   );
+  const calibrationModalOpen = useSettingsStore(
+    (state) => state.calibrationModalOpen,
+  );
 
   const [runtimeInfo, setRuntimeInfo] = useState<RuntimeInfo>({
     appName: 'Sumi',
@@ -56,6 +89,7 @@ export function App() {
 
     void (async () => {
       try {
+        await useSettingsStore.getState().loadSettings();
         await useTreeStore.getState().loadTree();
         await usePageStore.getState().loadTemplates();
         await usePageStore.getState().refreshDbStatus();
@@ -115,7 +149,7 @@ export function App() {
   const commandContext = useMemo<CommandContext>(
     () => ({
       editor: activeEditor,
-      overlayOpen: paletteOpen || templatePickerOpen,
+      overlayOpen: paletteOpen || templatePickerOpen || calibrationModalOpen,
       openPalette: () => {
         setTemplatePickerOpen(false);
         setPaletteOpen(!paletteOpen);
@@ -133,6 +167,7 @@ export function App() {
       activeEditor,
       paletteOpen,
       templatePickerOpen,
+      calibrationModalOpen,
       setPaletteOpen,
       setTemplatePickerOpen,
       createAndOpenNewPage,
@@ -142,11 +177,17 @@ export function App() {
   );
 
   useEffect(() => {
+    let penInsideStrip = true;
+    let activeEraseTarget: StripSurfaceHandler | null = null;
+    let activeLassoTarget: StripSurfaceHandler | null = null;
+
     const getLiveCommandContext = (): CommandContext => {
       const uiState = useEditorUiStore.getState();
+      const calibOpen = useSettingsStore.getState().calibrationModalOpen;
       return {
         editor: uiState.activeEditor,
-        overlayOpen: uiState.paletteOpen || uiState.templatePickerOpen,
+        overlayOpen:
+          uiState.paletteOpen || uiState.templatePickerOpen || calibOpen,
         openPalette: () => {
           uiState.setTemplatePickerOpen(false);
           uiState.togglePalette();
@@ -162,13 +203,31 @@ export function App() {
       };
     };
 
+    const resolveTarget = (): StripSurfaceHandler | null => {
+      if (penInsideStrip || !getActivePageSurface()) {
+        return getActiveStripSurface();
+      }
+      return getActivePageSurface();
+    };
+
     const router = new InputRouter({
       getMode: () => useModeStore.getState().mode,
+      onPenTargetChange: (insideStrip) => {
+        if (penInsideStrip !== insideStrip) {
+          if (insideStrip) {
+            getActivePageSurface()?.onHoverLeave?.();
+          } else {
+            getActiveStripSurface()?.onHoverLeave?.();
+          }
+          penInsideStrip = insideStrip;
+        }
+      },
       onHover: (x, y, effectiveMode) => {
-        getActiveStripSurface()?.onHover?.(x, y, effectiveMode);
+        resolveTarget()?.onHover?.(x, y, effectiveMode);
       },
       onHoverLeave: () => {
         getActiveStripSurface()?.onHoverLeave?.();
+        getActivePageSurface()?.onHoverLeave?.();
       },
       onStrokeStart: (x, y, t, mode, pressure) => {
         getActiveStripSurface()?.onStrokeStart?.(x, y, t, mode, pressure);
@@ -183,22 +242,26 @@ export function App() {
         getActiveStripSurface()?.onStrokeEnd?.(mode);
       },
       onLassoStart: (x, y, t) => {
-        getActiveStripSurface()?.onLassoStart?.(x, y, t);
+        activeLassoTarget = resolveTarget();
+        activeLassoTarget?.onLassoStart?.(x, y, t);
       },
       onLassoMove: (x, y, t) => {
-        getActiveStripSurface()?.onLassoMove?.(x, y, t);
+        activeLassoTarget?.onLassoMove?.(x, y, t);
       },
       onLassoEnd: () => {
-        getActiveStripSurface()?.onLassoEnd?.();
+        activeLassoTarget?.onLassoEnd?.();
+        activeLassoTarget = null;
       },
       onEraseStart: (x, y, t) => {
-        getActiveStripSurface()?.onEraseStart?.(x, y, t);
+        activeEraseTarget = resolveTarget();
+        activeEraseTarget?.onEraseStart?.(x, y, t);
       },
       onEraseMove: (x, y, t) => {
-        getActiveStripSurface()?.onEraseMove?.(x, y, t);
+        activeEraseTarget?.onEraseMove?.(x, y, t);
       },
       onEraseEnd: () => {
-        getActiveStripSurface()?.onEraseEnd?.();
+        activeEraseTarget?.onEraseEnd?.();
+        activeEraseTarget = null;
       },
       onLassoHoldChange: (active) => {
         useModeStore.getState().setLassoActive(active);
@@ -208,6 +271,55 @@ export function App() {
       },
       onCommand: (commandId) =>
         executeCommand(commandId, getLiveCommandContext()),
+      onStripKeyDown: (event) => {
+        const ctx = getLiveCommandContext();
+        if (ctx.overlayOpen) {
+          return false;
+        }
+        const active =
+          typeof document !== 'undefined' ? document.activeElement : null;
+        if (isInputFocusedOutsideEditor(active)) {
+          return false;
+        }
+        const strip = getStripControl();
+        if (strip?.hasStrokes()) {
+          if (
+            event.key === 'Enter' &&
+            !event.ctrlKey &&
+            !event.altKey &&
+            !event.metaKey
+          ) {
+            void strip.commit(event.shiftKey ? 'lineBreak' : 'paragraph');
+            return true;
+          }
+          if (
+            (event.key === ' ' || event.code === 'Space') &&
+            !event.ctrlKey &&
+            !event.altKey &&
+            !event.metaKey &&
+            !event.shiftKey
+          ) {
+            return strip.forceWordBreak();
+          }
+          return false;
+        }
+        if (
+          (event.key === ' ' || event.code === 'Space') &&
+          !event.ctrlKey &&
+          !event.altKey &&
+          !event.metaKey &&
+          !event.shiftKey
+        ) {
+          if (active && active.closest('.ProseMirror') !== null) {
+            return false;
+          }
+          if (ctx.editor && canSplitInkWordAtSelection(ctx.editor)) {
+            void splitInkWordAtSelection(ctx.editor);
+            return true;
+          }
+        }
+        return false;
+      },
       onChordStateChange: (chord) => {
         useEditorUiStore.getState().setChordState(chord);
       },
@@ -321,6 +433,7 @@ export function App() {
         open={templatePickerOpen}
         onClose={() => setTemplatePickerOpen(false)}
       />
+      <CalibrationModal />
       <CheatSheet open={cheatSheetOpen} />
       <PerfOverlay />
     </div>

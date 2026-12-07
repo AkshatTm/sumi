@@ -91,6 +91,8 @@ export interface InputRouterCallbacks {
   getKeymap?: (() => Readonly<Record<string, string>>) | undefined;
   onTelemetry?: ((telemetry: PointerTelemetry) => void) | undefined;
   onPointerLift?: ((telemetry: PointerTelemetry) => void) | undefined;
+  onPenTargetChange?: ((insideWritingStrip: boolean) => void) | undefined;
+  onStripKeyDown?: ((event: KeyboardEvent) => boolean) | undefined;
 }
 
 interface ParsedChord {
@@ -562,6 +564,7 @@ export class InputRouter {
     if (classification.action === 'hover') {
       this.setBarrelLasso((event.buttons & 2) !== 0);
       this.hoveringInside = true;
+      this.callbacks.onPenTargetChange?.(insideTarget);
       this.callbacks.onHover?.(event.clientX, event.clientY, effectiveMode);
       return;
     }
@@ -579,6 +582,7 @@ export class InputRouter {
       this.activePointerId = event.pointerId;
       this.activeStrokeMode = effectiveMode;
       this.setBarrelLasso((event.buttons & 2) !== 0);
+      this.callbacks.onPenTargetChange?.(insideTarget);
 
       if (effectiveMode === 'lasso') {
         this.callbacks.onLassoStart?.(event.clientX, event.clientY, now);
@@ -889,6 +893,11 @@ export class InputRouter {
         event.stopPropagation();
       }
       return;
+    }
+
+    if (this.callbacks.onStripKeyDown?.(event)) {
+      event.preventDefault();
+      event.stopPropagation();
     }
   };
 

@@ -96,3 +96,12 @@
 [data-mode="draw"] .sumi-sketch-placeholder {
   outline: 1px dashed var(--line);
 }
+
+.sumi-ink-word {
+  display: inline;
+  vertical-align: baseline;
+}
+
+.sumi-ink-word.ProseMirror-selectednode > svg {
+  background-color: var(--selection);
+}

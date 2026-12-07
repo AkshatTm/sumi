@@ -13,6 +13,7 @@ import { UniqueBlockId } from './extensions/UniqueBlockId';
 import { CalloutNode } from './nodes/CalloutNode';
 import { CodeBlockNode } from './nodes/CodeBlockNode';
 import { DividerNode } from './nodes/DividerNode';
+import { InkWordNode } from './nodes/InkWordNode';
 import { SketchNode } from './nodes/SketchNode';
 import { SumiParagraph } from './nodes/SumiParagraph';
 import { ToggleNode } from './nodes/ToggleNode';
@@ -95,6 +96,7 @@ export function SumiEditor({
       ToggleNode,
       DividerNode,
       SketchNode,
+      InkWordNode,
       UniqueBlockId,
     ],
     content: initialContent,

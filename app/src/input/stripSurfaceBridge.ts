@@ -36,7 +36,16 @@ export interface StripSurfaceHandler {
   onTelemetry?: ((telemetry: PointerTelemetry) => void) | undefined;
 }
 
+export interface StripControlHandler {
+  hasStrokes: () => boolean;
+  commit: (mode: 'inline' | 'paragraph' | 'lineBreak') => Promise<boolean>;
+  forceWordBreak: () => boolean;
+  clear: () => boolean;
+}
+
 let activeSurface: StripSurfaceHandler | null = null;
+let activePageSurface: StripSurfaceHandler | null = null;
+let activeStripControl: StripControlHandler | null = null;
 
 export function setActiveStripSurface(
   handler: StripSurfaceHandler | null,
@@ -46,4 +55,22 @@ export function setActiveStripSurface(
 
 export function getActiveStripSurface(): StripSurfaceHandler | null {
   return activeSurface;
+}
+
+export function setActivePageSurface(
+  handler: StripSurfaceHandler | null,
+): void {
+  activePageSurface = handler;
+}
+
+export function getActivePageSurface(): StripSurfaceHandler | null {
+  return activePageSurface;
+}
+
+export function setStripControl(handler: StripControlHandler | null): void {
+  activeStripControl = handler;
+}
+
+export function getStripControl(): StripControlHandler | null {
+  return activeStripControl;
 }

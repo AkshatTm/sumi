@@ -64,7 +64,8 @@ struct Uniforms {
 fn vs_main(@location(0) pos: vec2<f32>) -> @builtin(position) vec4<f32> {
   let safe_w = max(uniforms.viewport.x, 1.0);
   let safe_h = max(uniforms.viewport.y, 1.0);
-  let ndc_x = (pos.x / safe_w) * 2.0 - 1.0;
+  let shifted_x = pos.x - uniforms.pad.x;
+  let ndc_x = (shifted_x / safe_w) * 2.0 - 1.0;
   let ndc_y = 1.0 - (pos.y / safe_h) * 2.0;
   return vec4<f32>(ndc_x, ndc_y, 0.0, 1.0);
 }
@@ -156,10 +157,11 @@ export class InkRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly perf: PerfTracker;
   private readonly onGpuInfo: ((info: GpuAdapterSummary) => void) | undefined;
-  private readonly liveColor: [number, number, number, number];
-  private readonly predictedColor: [number, number, number, number];
+  private liveColor: [number, number, number, number];
+  private predictedColor: [number, number, number, number];
 
   private strokeWidth: number;
+  private scrollOffsetX = 0;
   private cssWidth = 1;
   private cssHeight = 1;
   private dpr = 1;
@@ -447,6 +449,27 @@ export class InkRenderer {
 
   setStrokeWidth(width: number): void {
     this.strokeWidth = Math.max(0.5, width);
+  }
+
+  setScrollOffsetX(offsetX: number): void {
+    const next = Number.isFinite(offsetX) ? Math.max(0, offsetX) : 0;
+    if (next === this.scrollOffsetX) {
+      return;
+    }
+    this.scrollOffsetX = next;
+    if (this.backend === 'webgpu') {
+      this.writeUniforms();
+    }
+    this.needsRender = true;
+  }
+
+  setStrokeColorRgba(rgba: readonly [number, number, number, number]): void {
+    this.liveColor = [rgba[0], rgba[1], rgba[2], rgba[3]];
+    this.predictedColor = [rgba[0], rgba[1], rgba[2], rgba[3] * 0.55];
+    if (this.backend === 'webgpu') {
+      this.writeUniforms();
+    }
+    this.needsRender = true;
   }
 
   resize(): void {
@@ -981,7 +1004,7 @@ export class InkRenderer {
     }
     this.uniformStaging[0] = this.cssWidth;
     this.uniformStaging[1] = this.cssHeight;
-    this.uniformStaging[2] = 0;
+    this.uniformStaging[2] = this.scrollOffsetX;
     this.uniformStaging[3] = 0;
 
     this.uniformStaging[4] = this.liveColor[0];
@@ -1135,17 +1158,23 @@ export class InkRenderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.cssWidth, this.cssHeight);
 
-    ctx.fillStyle = '#E6E6E3';
+    ctx.save();
+    ctx.translate(-this.scrollOffsetX, 0);
+    const r = Math.round(this.liveColor[0] * 255);
+    const g = Math.round(this.liveColor[1] * 255);
+    const b = Math.round(this.liveColor[2] * 255);
+    ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${this.liveColor[3]})`;
     this.drawTriangles2D(ctx, this.liveFloatBuffer, this.liveFloatCount);
 
     if (this.predictedFloatCount > 0) {
-      ctx.fillStyle = 'rgba(230, 230, 227, 0.55)';
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${this.predictedColor[3]})`;
       this.drawTriangles2D(
         ctx,
         this.predictedFloatBuffer,
         this.predictedFloatCount,
       );
     }
+    ctx.restore();
 
     if (this.lassoRect) {
       ctx.strokeStyle = '#6EA8FE';
