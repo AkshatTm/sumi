@@ -1,5 +1,7 @@
 pub mod commands;
+pub mod db;
 pub mod error;
+pub mod jobs;
 pub mod logging;
 
 use tauri::Manager;
@@ -7,6 +9,12 @@ use tauri::Manager;
 pub fn run() {
     let _log_guard = logging::init();
     if let Err(err) = tauri::Builder::default()
+        .setup(|app| {
+            let state = db::AppState::open_default();
+            jobs::start_background_jobs(state.clone());
+            app.manage(state);
+            Ok(())
+        })
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_focus();
@@ -17,6 +25,32 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_runtime_info,
             commands::save_fixture_line,
+            commands::list_tree,
+            commands::create_notebook,
+            commands::create_section,
+            commands::create_page,
+            commands::rename_node,
+            commands::move_node,
+            commands::delete_notebook,
+            commands::delete_section,
+            commands::set_notebook_rule_spacing,
+            commands::trash_page,
+            commands::restore_page,
+            commands::purge_trash,
+            commands::get_page,
+            commands::save_page,
+            commands::save_draft,
+            commands::get_draft,
+            commands::clear_draft,
+            commands::checkpoint,
+            commands::list_versions,
+            commands::restore_version,
+            commands::get_settings,
+            commands::set_setting,
+            commands::get_db_status,
+            commands::run_backup_now,
+            commands::restore_latest_backup,
+            commands::choose_db_folder,
         ])
         .run(tauri::generate_context!())
     {
