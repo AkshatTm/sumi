@@ -100,29 +100,75 @@ pub fn tessellate(strokes: &[Stroke], width: f32) -> Result<Vec<f32>, InkCoreErr
     Ok(vertices)
 }
 
+fn push_u64(out: &mut String, mut n: u64) {
+    let mut buf = [0u8; 20];
+    let mut idx = buf.len();
+    if n == 0 {
+        out.push('0');
+        return;
+    }
+    while n > 0 {
+        idx -= 1;
+        buf[idx] = b'0' + (n % 10) as u8;
+        n /= 10;
+    }
+    if let Ok(s) = core::str::from_utf8(&buf[idx..]) {
+        out.push_str(s);
+    }
+}
+
+fn push_fixed2(out: &mut String, value: f32) -> Result<(), InkCoreError> {
+    if !value.is_finite() {
+        return Err(InkCoreError::TessellationFailed);
+    }
+    let scaled = ((value as f64) * 100.0).round();
+    if scaled.abs() > 1e15 {
+        return write!(out, "{:.2}", clean_zero(value))
+            .map_err(|_| InkCoreError::TessellationFailed);
+    }
+    let cents = scaled as i64;
+    if cents == 0 {
+        out.push_str("0.00");
+        return Ok(());
+    }
+    if cents < 0 {
+        out.push('-');
+    }
+    let abs_cents = cents.unsigned_abs();
+    let whole = abs_cents / 100;
+    let frac = (abs_cents % 100) as u8;
+    push_u64(out, whole);
+    out.push('.');
+    out.push((b'0' + frac / 10) as char);
+    out.push((b'0' + frac % 10) as char);
+    Ok(())
+}
+
 pub fn outline_path(strokes: &[Stroke], width: f32) -> Result<String, InkCoreError> {
     let vertices = tessellate(strokes, width)?;
     if vertices.is_empty() {
         return Ok(String::new());
     }
 
-    let mut path_data = String::with_capacity(vertices.len() * 6);
+    let mut path_data = String::with_capacity(vertices.len() * 8);
     let (triangles, _) = vertices.as_chunks::<6>();
     for (idx, tri) in triangles.iter().enumerate() {
         if idx > 0 {
             path_data.push(' ');
         }
-        write!(
-            path_data,
-            "M {:.2} {:.2} L {:.2} {:.2} L {:.2} {:.2} Z",
-            clean_zero(tri[0]),
-            clean_zero(tri[1]),
-            clean_zero(tri[2]),
-            clean_zero(tri[3]),
-            clean_zero(tri[4]),
-            clean_zero(tri[5]),
-        )
-        .map_err(|_| InkCoreError::TessellationFailed)?;
+        path_data.push_str("M ");
+        push_fixed2(&mut path_data, tri[0])?;
+        path_data.push(' ');
+        push_fixed2(&mut path_data, tri[1])?;
+        path_data.push_str(" L ");
+        push_fixed2(&mut path_data, tri[2])?;
+        path_data.push(' ');
+        push_fixed2(&mut path_data, tri[3])?;
+        path_data.push_str(" L ");
+        push_fixed2(&mut path_data, tri[4])?;
+        path_data.push(' ');
+        push_fixed2(&mut path_data, tri[5])?;
+        path_data.push_str(" Z");
     }
     Ok(path_data)
 }
