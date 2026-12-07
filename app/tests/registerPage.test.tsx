@@ -14,14 +14,18 @@ import {
   resetMemoryIpcAdapter,
   setIpcAdapter,
 } from '../src/ipc/client';
+import { useEditorUiStore } from '../src/stores/editorUiStore';
 import { useModeStore } from '../src/stores/modeStore';
 import { usePageStore } from '../src/stores/pageStore';
+import { useSizeStore } from '../src/stores/sizeStore';
 import { useTreeStore } from '../src/stores/treeStore';
 
 describe('RegisterPage and Phase 1 shell', () => {
   beforeEach(() => {
     resetMemoryIpcAdapter();
+    useEditorUiStore.getState().reset();
     useModeStore.getState().reset();
+    useSizeStore.getState().reset();
     useTreeStore.getState().reset();
     usePageStore.getState().reset();
   });
@@ -282,14 +286,18 @@ describe('RegisterPage and Phase 1 shell', () => {
     });
     expect(usePageStore.getState().zoom).toBe(1);
 
-    const bodyEditor = screen.getByTestId(
-      'page-body-editor',
-    ) as HTMLTextAreaElement;
-    act(() => {
-      fireEvent.change(bodyEditor, {
-        target: { value: 'Partition around pivot' },
-      });
+    await waitFor(() => {
+      expect(useEditorUiStore.getState().activeEditor).not.toBeNull();
     });
+
+    act(() => {
+      useEditorUiStore
+        .getState()
+        .activeEditor?.commands.insertContent('Partition around pivot');
+    });
+    expect(screen.getByTestId('page-body-editor').textContent).toContain(
+      'Partition around pivot',
+    );
 
     await act(async () => {
       window.dispatchEvent(

@@ -1,0 +1,165 @@
+import { Command } from 'cmdk';
+import { useEffect } from 'react';
+import {
+  COMMAND_CATEGORIES,
+  COMMAND_REGISTRY,
+  type CommandContext,
+  executeCommand,
+} from '../app/commands';
+
+export interface CommandPaletteProps {
+  open: boolean;
+  onClose: () => void;
+  commandContext: CommandContext;
+}
+
+function ensureCmdkJsdomShims(): void {
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.ResizeObserver === 'undefined'
+  ) {
+    class NoopResizeObserver {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    (
+      window as unknown as { ResizeObserver: typeof ResizeObserver }
+    ).ResizeObserver = NoopResizeObserver as unknown as typeof ResizeObserver;
+    (
+      globalThis as unknown as { ResizeObserver: typeof ResizeObserver }
+    ).ResizeObserver = NoopResizeObserver as unknown as typeof ResizeObserver;
+  }
+  if (
+    typeof Element !== 'undefined' &&
+    typeof Element.prototype.scrollIntoView !== 'function'
+  ) {
+    Element.prototype.scrollIntoView = () => {};
+  }
+}
+
+export function CommandPalette({
+  open,
+  onClose,
+  commandContext,
+}: CommandPaletteProps) {
+  if (open) {
+    ensureCmdkJsdomShims();
+  }
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [open, onClose]);
+
+  if (!open) {
+    return null;
+  }
+
+  return (
+    <div
+      data-testid="command-palette-backdrop"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[20vh]"
+    >
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Close command palette"
+        onClick={onClose}
+        className="fixed inset-0 border-0 p-0 bg-[rgba(14,15,17,0.72)] cursor-default"
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command palette"
+        data-testid="command-palette"
+        style={{ width: '560px', maxWidth: 'calc(100vw - 32px)' }}
+        className="relative z-10 rounded-[8px] border border-[var(--line)] bg-[var(--bg-raised)] text-[var(--text)] overflow-hidden"
+      >
+        <Command label="Command palette" loop>
+          <div className="border-b border-[var(--line)] px-3 py-2">
+            <Command.Input
+              data-testid="command-palette-input"
+              autoFocus
+              placeholder="Type a command…"
+              className="w-full bg-transparent border-0 p-0 text-[14px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none"
+            />
+          </div>
+
+          <Command.List
+            data-testid="command-palette-list"
+            className="max-h-[360px] overflow-y-auto p-1.5"
+          >
+            <Command.Empty className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
+              No matching commands.
+            </Command.Empty>
+
+            {COMMAND_CATEGORIES.map((category) => {
+              const items = COMMAND_REGISTRY.filter(
+                (cmd) => cmd.category === category,
+              );
+              if (items.length === 0) {
+                return null;
+              }
+              return (
+                <Command.Group
+                  key={category}
+                  heading={category}
+                  className="mb-1 last:mb-0 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:text-[var(--text-faint)]"
+                >
+                  {items.map((cmd) => {
+                    const paletteEvalContext: CommandContext = {
+                      ...commandContext,
+                      overlayOpen: false,
+                    };
+                    const enabled = cmd.when
+                      ? cmd.when(paletteEvalContext)
+                      : true;
+                    return (
+                      <Command.Item
+                        key={cmd.id}
+                        data-testid={`palette-item-${cmd.id}`}
+                        value={`${cmd.title} ${cmd.id} ${cmd.category}`}
+                        keywords={[
+                          ...(cmd.keywords ?? []),
+                          cmd.shortcut,
+                          cmd.id,
+                        ]}
+                        disabled={!enabled}
+                        onSelect={() => {
+                          onClose();
+                          executeCommand(cmd.id, paletteEvalContext);
+                        }}
+                        className="px-2.5 py-1.5 rounded-[6px] flex items-center justify-between gap-3 text-[13px] text-[var(--text)] cursor-pointer aria-selected:bg-[var(--bg-page)] aria-selected:text-[var(--accent)] aria-disabled:opacity-40 aria-disabled:cursor-not-allowed"
+                      >
+                        <span className="truncate">{cmd.title}</span>
+                        <kbd
+                          style={{ fontFamily: 'var(--font-code)' }}
+                          className="shrink-0 px-1.5 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[11px] text-[var(--text-muted)]"
+                        >
+                          {cmd.shortcut}
+                        </kbd>
+                      </Command.Item>
+                    );
+                  })}
+                </Command.Group>
+              );
+            })}
+          </Command.List>
+        </Command>
+      </div>
+    </div>
+  );
+}
