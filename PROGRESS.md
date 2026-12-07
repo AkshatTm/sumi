@@ -4,12 +4,12 @@ The agent's working memory. Read at the start of every session and every phase; 
 
 ## Current state
 
-| Field             | Value                                                         |
-| ----------------- | ------------------------------------------------------------- |
-| Current phase     | P2 · Typed editor                                             |
-| Current task      | Automated checks passed — pushing to CI and tagging `p2-done` |
-| Last green commit | `phase/p2-typed-editor`                                       |
-| Last updated      | 2026-12-08                                                    |
+| Field             | Value                                            |
+| ----------------- | ------------------------------------------------ |
+| Current phase     | P3 · Ink engine and writing strip                |
+| Current task      | P3.1 Shared ink normalization and WASM contracts |
+| Last green commit | `8a1ac80` (`P2: merge phase/p2-typed-editor`)    |
+| Last updated      | 2026-12-08                                       |
 
 ## Phase status
 
@@ -18,12 +18,20 @@ The agent's working memory. Read at the start of every session and every phase; 
 | P0 · Pen and GPU spike            | Automated checks passed | Passed (`wasm`, `build`, `lint`, `test`, `bench`, `ui-check`) | `PENDING` (`H1`–`H5`) | `p0-done` |
 | P1 · Database and shell           | Automated checks passed | Passed (`wasm`, `build`, `lint`, `test`, `ui-check`)          | `PENDING` (`H6`–`H7`) | `p1-done` |
 | P2 · Typed editor                 | Automated checks passed | Passed (`wasm`, `build`, `lint`, `test`, `ui-check`)          | `PENDING` (`H8`)      | `p2-done` |
-| P3 · Ink engine and writing strip | Not started             | —                                                             | —                     | —         |
+| P3 · Ink engine and writing strip | In progress             | —                                                             | —                     | —         |
 | P4 · Free-draw mode               | Not started             | —                                                             | —                     | —         |
 | P5 · Find everything              | Not started             | —                                                             | —                     | —         |
 | P6 · Polish and export            | Not started             | —                                                             | —                     | —         |
 
 Status values: Not started · In progress · Automated checks passed · Done (human checks passed) · Blocked.
+
+## P3 Task List
+
+| Task                                                                                                                                                                                                                                                                         | Track                    | Requirement IDs                                                                                 | Proving test / check                                                                                    | Status  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------- |
+| P3.1 Shared ink normalization and WASM contracts                                                                                                                                                                                                                             | Orchestrator             | `WS-06`, `IW-01`                                                                                | `pnpm exec biome check .`                                                                               | Done    |
+| P3.2 `ink-core` normalization pipeline (`smooth`, `gesture`, `layout`, `calibrate`, `normalize`, WASM exports, synthetic fixture ±10% x-height gate, `NF-02`/`NF-03` benchmarks)                                                                                             | A (`crates/ink-core/**`) | `WS-06`–`WS-09`, `IN-04`, `ER-01`, `ER-02`, `NF-02`, `NF-03`                                    | `cargo test -p ink-core` (`p3_tests.rs`, `proptest`, 20 synthetic fixtures) + `cargo bench -p ink-core` | Pending |
+| P3.3 WASM bridge (`inkEngine`), `inkStore`, `settingsStore`, `InkWordNode` inline SVG atom, `WritingStrip` (auto-advance, pause/Enter commit, `Space` break, `Esc`, 200 ms draft autosave, scratch-out), Calibration, Eraser, Lasso, `Alt+1..4`, `Ctrl+J`/`Space` join/split | C (`app/**`)             | `WS-01`–`WS-10`, `IW-01`–`IW-06`, `ER-01`, `ER-02`, `IN-04`, `IN-05`, `IN-07`, `NF-02`, `NF-03` | `vitest run` (`writingStrip.test.tsx`, `inkWords.test.tsx`) + `vite build` + Chrome DevTools inspection | Pending |
 
 ## P2 Task List
 
