@@ -18,3 +18,121 @@ export interface WasmDecodedStrokes {
   offsets(): Uint32Array;
   free(): void;
 }
+
+export type NodeKind = 'notebook' | 'section' | 'page';
+
+export interface PageSummary {
+  id: string;
+  sectionId: string;
+  title: string;
+  sortKey: string;
+  template: string | null;
+  rev: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SectionNode {
+  id: string;
+  notebookId: string;
+  name: string;
+  sortKey: string;
+  createdAt: number;
+  updatedAt: number;
+  pages: PageSummary[];
+}
+
+export interface NotebookNode {
+  id: string;
+  name: string;
+  sortKey: string;
+  defaultCodeLang: string;
+  ruleSpacing: number;
+  createdAt: number;
+  updatedAt: number;
+  sections: SectionNode[];
+}
+
+export interface TrashedPageSummary {
+  id: string;
+  sectionId: string;
+  title: string;
+  deletedAt: number;
+  updatedAt: number;
+}
+
+export interface TreeResponse {
+  notebooks: NotebookNode[];
+  trash: TrashedPageSummary[];
+}
+
+export interface InkWordRecord {
+  id: string;
+  pageId: string;
+  sizeLevel: number;
+  color: number;
+  width: number;
+  height: number;
+  baseline: number;
+  strokes: number[];
+  rawStrokes: number[];
+  recognizedText: string | null;
+}
+
+export interface SketchRecord {
+  id: string;
+  pageId: string;
+  anchorBlock: string;
+  heightLines: number;
+  strokes: number[];
+}
+
+export interface HeadingRecord {
+  blockId: string;
+  level: number;
+  text: string | null;
+  position: number;
+}
+
+export interface PageData {
+  id: string;
+  sectionId: string;
+  title: string;
+  sortKey: string;
+  template: string | null;
+  docJson: string;
+  rev: number;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt: number | null;
+  inkWords: InkWordRecord[];
+  sketches: SketchRecord[];
+}
+
+export interface SavePagePayload {
+  id: string;
+  baseRev: number;
+  title?: string | undefined;
+  docJson: string;
+  inkUpserts: InkWordRecord[];
+  inkDeletes: string[];
+  sketchUpserts: SketchRecord[];
+  sketchDeletes: string[];
+  headings: HeadingRecord[];
+}
+
+export interface PageVersionSummary {
+  id: number;
+  pageId: string;
+  rev: number;
+  label: string | null;
+  createdAt: number;
+}
+
+export interface DbStatus {
+  dbPath: string;
+  integrityOk: boolean;
+  lastBackupPath: string | null;
+  lastBackupAt: number | null;
+  backupCount: number;
+}

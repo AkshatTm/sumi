@@ -4,19 +4,19 @@ The agent's working memory. Read at the start of every session and every phase; 
 
 ## Current state
 
-| Field             | Value                                                             |
-| ----------------- | ----------------------------------------------------------------- |
-| Current phase     | P0 · Pen and GPU spike                                            |
-| Current task      | Automated checks passed — merging to `main` and tagging `p0-done` |
-| Last green commit | `phase/p0-pen-gpu-spike`                                          |
-| Last updated      | 2026-12-08                                                        |
+| Field             | Value                                                            |
+| ----------------- | ---------------------------------------------------------------- |
+| Current phase     | P1 · Database and shell                                          |
+| Current task      | P1.1 Shared contracts, dependencies, and `ink-core` blob helpers |
+| Last green commit | `1a87d3f` (`P0: merge phase/p0-pen-gpu-spike`)                   |
+| Last updated      | 2026-12-08                                                       |
 
 ## Phase status
 
 | Phase                             | Status                  | Automated checks                                              | Human checks          | Merged    |
 | --------------------------------- | ----------------------- | ------------------------------------------------------------- | --------------------- | --------- |
 | P0 · Pen and GPU spike            | Automated checks passed | Passed (`wasm`, `build`, `lint`, `test`, `bench`, `ui-check`) | `PENDING` (`H1`–`H5`) | `p0-done` |
-| P1 · Database and shell           | Not started             | —                                                             | —                     | —         |
+| P1 · Database and shell           | In progress             | —                                                             | —                     | —         |
 | P2 · Typed editor                 | Not started             | —                                                             | —                     | —         |
 | P3 · Ink engine and writing strip | Not started             | —                                                             | —                     | —         |
 | P4 · Free-draw mode               | Not started             | —                                                             | —                     | —         |
@@ -24,6 +24,16 @@ The agent's working memory. Read at the start of every session and every phase; 
 | P6 · Polish and export            | Not started             | —                                                             | —                     | —         |
 
 Status values: Not started · In progress · Automated checks passed · Done (human checks passed) · Blocked.
+
+## P1 Task List
+
+| Task                                                                                                                                                                                               | Track              | Requirement IDs                                               | Proving test / check                                                                                       | Status      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------- |
+| P1.1 Shared contracts, `ink-core` DEFLATE blob helpers, P1 dependencies                                                                                                                            | Orchestrator       | `DB-01`, `NV-01`                                              | `cargo check --workspace` + `pnpm exec biome check .`                                                      | In progress |
+| P1.2 SQLite schema (`001_initial.sql`), WAL + `quick_check`, repository CRUD, `save_page` transaction & stale rev check, drafts, checkpoints                                                       | B (`src-tauri/**`) | `DB-01`, `DB-02`, `DB-03`, `DB-05`, `PG-04`, `NF-07`, `NF-09` | `cargo test -p sumi` (`db_tests.rs`, child-process crash test, 1,000-page load < 100 ms)                   | Pending     |
+| P1.3 Daily online SQLite backup, 14-copy pruning, restore latest backup, 30-day trash purge                                                                                                        | B (`src-tauri/**`) | `DB-05`, `DB-06`, `NF-07`                                     | `cargo test -p sumi` (backup/restore & pruning tests)                                                      | Pending     |
+| P1.4 IPC client + in-memory fallback, serialized `SaveQueue`, `treeStore`, `pageStore`, P1 shortcuts (`Ctrl+Q` blocked, `Ctrl+N`, `Ctrl+Tab`, `Ctrl+S`, `F11`, zoom)                               | C (`app/**`)       | `DB-02`, `DB-03`, `NV-01`, `NV-02`, `NV-08`                   | `vitest run` (`saveQueue.test.ts`, `inputRouter.test.ts`)                                                  | Pending     |
+| P1.5 Virtualized resizable `Sidebar` (`fractional-indexing` drag reorder, trash drawer, status bar) & `RegisterPage` (760 px centered, muted red margin, per-notebook rule lines, auto title+date) | C (`app/**`)       | `PG-01`, `PG-02`, `PG-04`, `NV-01`, `NV-08`, `IN-01`, `IN-02` | `vitest run` (`sidebarTree.test.tsx`, `registerPage.test.tsx`) + `vite build` + Chrome DevTools inspection | Pending     |
 
 ## P0 Task List
 
