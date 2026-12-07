@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        if: hashFiles('Cargo.toml') != ''
+
+      - uses: jetli/wasm-pack-action@v0.4.0
+
+      - uses: pnpm/action-setup@v4
+        if: hashFiles('package.json') != ''
+
+      - uses: actions/setup-node@v4
+        if: hashFiles('package.json') != ''
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install JS dependencies
+        if: hashFiles('package.json') != ''
+        run: pnpm install
+
+      - name: Build ink-core WASM
+        if: hashFiles('package.json') != ''
+        run: pnpm wasm
+
+      - name: Build frontend
+        if: hashFiles('package.json') != ''
+        run: pnpm --filter sumi build
+
+      - name: Lint and format check
+        if: hashFiles('package.json') != ''
+        run: pnpm lint
+
+      - name: Test workspace
+        if: hashFiles('package.json') != ''
+        run: pnpm test
