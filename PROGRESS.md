@@ -4,54 +4,54 @@ The agent's working memory. Read at the start of every session and every phase; 
 
 ## Current state
 
-| Field             | Value                                                              |
-| ----------------- | ------------------------------------------------------------------ |
-| Current phase     | P0 · Pen and GPU spike                                             |
-| Current task      | Automated checks passed — merging to `main` and tagging `p0-done`  |
-| Last green commit | `phase/p0-pen-gpu-spike`                                           |
-| Last updated      | 2026-12-08                                                         |
+| Field             | Value                                                             |
+| ----------------- | ----------------------------------------------------------------- |
+| Current phase     | P0 · Pen and GPU spike                                            |
+| Current task      | Automated checks passed — merging to `main` and tagging `p0-done` |
+| Last green commit | `phase/p0-pen-gpu-spike`                                          |
+| Last updated      | 2026-12-08                                                        |
 
 ## Phase status
 
-| Phase                             | Status                  | Automated checks                                              | Human checks         | Merged    |
-| --------------------------------- | ----------------------- | ------------------------------------------------------------- | -------------------- | --------- |
+| Phase                             | Status                  | Automated checks                                              | Human checks          | Merged    |
+| --------------------------------- | ----------------------- | ------------------------------------------------------------- | --------------------- | --------- |
 | P0 · Pen and GPU spike            | Automated checks passed | Passed (`wasm`, `build`, `lint`, `test`, `bench`, `ui-check`) | `PENDING` (`H1`–`H5`) | `p0-done` |
-| P1 · Database and shell           | Not started | —                | —            | —      |
-| P2 · Typed editor                 | Not started | —                | —            | —      |
-| P3 · Ink engine and writing strip | Not started | —                | —            | —      |
-| P4 · Free-draw mode               | Not started | —                | —            | —      |
-| P5 · Find everything              | Not started | —                | —            | —      |
-| P6 · Polish and export            | Not started | —                | —            | —      |
+| P1 · Database and shell           | Not started             | —                                                             | —                     | —         |
+| P2 · Typed editor                 | Not started             | —                                                             | —                     | —         |
+| P3 · Ink engine and writing strip | Not started             | —                                                             | —                     | —         |
+| P4 · Free-draw mode               | Not started             | —                                                             | —                     | —         |
+| P5 · Find everything              | Not started             | —                                                             | —                     | —         |
+| P6 · Polish and export            | Not started             | —                                                             | —                     | —         |
 
 Status values: Not started · In progress · Automated checks passed · Done (human checks passed) · Blocked.
 
 ## P0 Task List
 
-| Task                                                                                            | Track                    | Requirement IDs                             | Proving test / check                                                                                        | Status      |
-| ----------------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------- |
-| P0.1 Workspace & shared contracts (`Cargo.toml`, `package.json`, `biome.json`, IPC/WASM types)  | Orchestrator             | `NF-08`                                     | `pnpm lint`                                                                                                 | Done |
-| P0.2 `ink-core` types, tessellation, stroke codec, WASM bindings                                | A (`crates/ink-core/**`) | `WS-07`, `NF-01`                            | `cargo test -p ink-core` (`proptest` codec round-trip, constant stroke width invariant)                     | Done |
-| P0.3 Hershey Simplex font & synthetic fixture generator (20 lines)                              | A (`crates/ink-core/**`) | `SYSTEM_DESIGN §13`                         | `cargo run -p ink-core --example gen_fixtures` + fixture schema tests                                       | Done |
-| P0.4 Tauri 2 shell, `--force_high_performance_gpu`, logging, fixture command, Sumi icons        | B (`src-tauri/**`)       | `NF-06`, `NF-08`                            | `cargo test -p sumi` + `cargo clippy --workspace -- -D warnings`                                            | Done |
-| P0.5 Input Router (`IN-01`, `IN-02`, `IN-04`, `IN-06`, `IN-07`)                                 | C (`app/**`)             | `IN-01`, `IN-02`, `IN-04`, `IN-06`, `IN-07` | `vitest run` (`inputRouter.test.ts` synthetic pen/mouse tests)                                              | Done |
-| P0.6 WebGPU live ink renderer, perf overlay (`Ctrl+Shift+F12`), pen test page, fixture recorder | C (`app/**`)             | `NF-01`, `NF-06`, `NF-10`, `IN-06`, `IN-07` | `vitest run` (`perfTracker.test.ts`, `fixtureRecorder.test.ts`) + `vite build` + Chrome DevTools inspection | Done |
+| Task                                                                                            | Track                    | Requirement IDs                             | Proving test / check                                                                                        | Status |
+| ----------------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------ |
+| P0.1 Workspace & shared contracts (`Cargo.toml`, `package.json`, `biome.json`, IPC/WASM types)  | Orchestrator             | `NF-08`                                     | `pnpm lint`                                                                                                 | Done   |
+| P0.2 `ink-core` types, tessellation, stroke codec, WASM bindings                                | A (`crates/ink-core/**`) | `WS-07`, `NF-01`                            | `cargo test -p ink-core` (`proptest` codec round-trip, constant stroke width invariant)                     | Done   |
+| P0.3 Hershey Simplex font & synthetic fixture generator (20 lines)                              | A (`crates/ink-core/**`) | `SYSTEM_DESIGN §13`                         | `cargo run -p ink-core --example gen_fixtures` + fixture schema tests                                       | Done   |
+| P0.4 Tauri 2 shell, `--force_high_performance_gpu`, logging, fixture command, Sumi icons        | B (`src-tauri/**`)       | `NF-06`, `NF-08`                            | `cargo test -p sumi` + `cargo clippy --workspace -- -D warnings`                                            | Done   |
+| P0.5 Input Router (`IN-01`, `IN-02`, `IN-04`, `IN-06`, `IN-07`)                                 | C (`app/**`)             | `IN-01`, `IN-02`, `IN-04`, `IN-06`, `IN-07` | `vitest run` (`inputRouter.test.ts` synthetic pen/mouse tests)                                              | Done   |
+| P0.6 WebGPU live ink renderer, perf overlay (`Ctrl+Shift+F12`), pen test page, fixture recorder | C (`app/**`)             | `NF-01`, `NF-06`, `NF-10`, `IN-06`, `IN-07` | `vitest run` (`perfTracker.test.ts`, `fixtureRecorder.test.ts`) + `vite build` + Chrome DevTools inspection | Done   |
 
 ## Requirement coverage
 
 Add a row when a requirement is implemented. IDs from `docs/PRD.md`.
 
-| Requirement | Phase | Status | Tests | Commit |
-| --- | --- | --- | --- | --- |
-| `IN-01` | P0 | Automated pass (real HS64 in `H1`) | `app/tests/inputRouter.test.ts` (pen never clicks/focuses/contextmenu) | `phase/p0-pen-gpu-spike` |
-| `IN-02` | P0 | Automated pass | `app/tests/inputRouter.test.ts` (mouse/touch passthrough) | `phase/p0-pen-gpu-spike` |
-| `IN-04` | P0 | Automated pass (real barrel button in `H2`) | `app/tests/inputRouter.test.ts` (`buttons & 2` and `F13` lasso) | `phase/p0-pen-gpu-spike` |
-| `IN-06` | P0 | Automated pass | `app/tests/inputRouter.test.ts` (mouse down in writing strip raises banner) | `phase/p0-pen-gpu-spike` |
-| `IN-07` | P0 | Automated pass | `app/tests/inputRouter.test.ts` (hover updates coordinates & mode imperatively) | `phase/p0-pen-gpu-spike` |
-| `WS-07` | P0 | Automated pass | `crates/ink-core/tests/p0_tests.rs` (`ws07_constant_stroke_width_invariant_across_5x_geometry_scale`) | `phase/p0-pen-gpu-spike` |
-| `NF-01` | P0 | Automated pass (latency by eye in `H3`) | `app/tests/inkRenderer.test.ts`, `app/tests/perfTracker.test.ts`, `crates/ink-core/benches/ink_bench.rs` | `phase/p0-pen-gpu-spike` |
-| `NF-06` | P0 | Automated pass (real NVIDIA check in `H4`) | `app/tests/inkRenderer.test.ts`, `src-tauri/tauri.conf.json` (`--force_high_performance_gpu`) | `phase/p0-pen-gpu-spike` |
-| `NF-08` | P0 | Automated pass | `src-tauri/tauri.conf.json` CSP (`self` + `wasm-unsafe-eval`), zero external assets | `phase/p0-pen-gpu-spike` |
-| `NF-10` | P0 | Automated pass | `app/tests/perfTracker.test.ts`, `app/tests/inputRouter.test.ts` (`Ctrl+Shift+F12`) | `phase/p0-pen-gpu-spike` |
+| Requirement | Phase | Status                                      | Tests                                                                                                    | Commit                   |
+| ----------- | ----- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `IN-01`     | P0    | Automated pass (real HS64 in `H1`)          | `app/tests/inputRouter.test.ts` (pen never clicks/focuses/contextmenu)                                   | `phase/p0-pen-gpu-spike` |
+| `IN-02`     | P0    | Automated pass                              | `app/tests/inputRouter.test.ts` (mouse/touch passthrough)                                                | `phase/p0-pen-gpu-spike` |
+| `IN-04`     | P0    | Automated pass (real barrel button in `H2`) | `app/tests/inputRouter.test.ts` (`buttons & 2` and `F13` lasso)                                          | `phase/p0-pen-gpu-spike` |
+| `IN-06`     | P0    | Automated pass                              | `app/tests/inputRouter.test.ts` (mouse down in writing strip raises banner)                              | `phase/p0-pen-gpu-spike` |
+| `IN-07`     | P0    | Automated pass                              | `app/tests/inputRouter.test.ts` (hover updates coordinates & mode imperatively)                          | `phase/p0-pen-gpu-spike` |
+| `WS-07`     | P0    | Automated pass                              | `crates/ink-core/tests/p0_tests.rs` (`ws07_constant_stroke_width_invariant_across_5x_geometry_scale`)    | `phase/p0-pen-gpu-spike` |
+| `NF-01`     | P0    | Automated pass (latency by eye in `H3`)     | `app/tests/inkRenderer.test.ts`, `app/tests/perfTracker.test.ts`, `crates/ink-core/benches/ink_bench.rs` | `phase/p0-pen-gpu-spike` |
+| `NF-06`     | P0    | Automated pass (real NVIDIA check in `H4`)  | `app/tests/inkRenderer.test.ts`, `src-tauri/tauri.conf.json` (`--force_high_performance_gpu`)            | `phase/p0-pen-gpu-spike` |
+| `NF-08`     | P0    | Automated pass                              | `src-tauri/tauri.conf.json` CSP (`self` + `wasm-unsafe-eval`), zero external assets                      | `phase/p0-pen-gpu-spike` |
+| `NF-10`     | P0    | Automated pass                              | `app/tests/perfTracker.test.ts`, `app/tests/inputRouter.test.ts` (`Ctrl+Shift+F12`)                      | `phase/p0-pen-gpu-spike` |
 
 ## Human checks
 
@@ -67,11 +67,11 @@ Checks only the user can do (real HS64 pen, visual feel, latency by eye). The ag
 
 ## Decisions
 
-| Date       | Decision                                                                                                                                                              | Reason                                                                                                                    | Docs updated                                                                   |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| 2026-12-08 | Configured `app/vite.config.ts` and `app/tsconfig.json` `@sumi/ink-core` path alias to `app/src/wasm/ink-core/ink_core.js` with `import.meta.glob` lazy loading in `inkRenderer.ts` and `wasm-pack` `--dev`/`--release` flag ordering before crate path. | Allows `tsc`, Vite, and Vitest to build/test cleanly both with and without prebuilt WASM while sharing one contract. | `PROGRESS.md` |
-| 2026-12-08 | `ink-core` `tessellate` outputs flat triangle-list `[x0, y0, ...]` vertices with 0.01 px epsilon segments for 1-point taps, and `outline_path` emits closed SVG `M/L/Z` contours. | Supports single-draw-call WebGPU triangle rendering (`alphaMode: 'premultiplied'`) and round tap dots without NaN or scaling stroke width (`WS-07`). | `PROGRESS.md` |
-| 2026-12-08 | Renamed product from Inkwell to Sumi (墨) across docs, package/app metadata (`Sumi`, `dev.akshat.sumi`, `sumi.db`, `sumi://page/<id>`, `@sumi/ink-core`, `sumi.exe`). | Step 0 instruction: final brand identity while keeping generic technical identifiers (`ink-core`, `inkWord`, `inkStore`). | `AGENTS.md`, `docs/*.md`, `PROGRESS.md`, `SKILLS_SETUP.md`, `MASTER_PROMPT.md` |
+| Date       | Decision                                                                                                                                                                                                                                                 | Reason                                                                                                                                               | Docs updated                                                                   |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| 2026-12-08 | Configured `app/vite.config.ts` and `app/tsconfig.json` `@sumi/ink-core` path alias to `app/src/wasm/ink-core/ink_core.js` with `import.meta.glob` lazy loading in `inkRenderer.ts` and `wasm-pack` `--dev`/`--release` flag ordering before crate path. | Allows `tsc`, Vite, and Vitest to build/test cleanly both with and without prebuilt WASM while sharing one contract.                                 | `PROGRESS.md`                                                                  |
+| 2026-12-08 | `ink-core` `tessellate` outputs flat triangle-list `[x0, y0, ...]` vertices with 0.01 px epsilon segments for 1-point taps, and `outline_path` emits closed SVG `M/L/Z` contours.                                                                        | Supports single-draw-call WebGPU triangle rendering (`alphaMode: 'premultiplied'`) and round tap dots without NaN or scaling stroke width (`WS-07`). | `PROGRESS.md`                                                                  |
+| 2026-12-08 | Renamed product from Inkwell to Sumi (墨) across docs, package/app metadata (`Sumi`, `dev.akshat.sumi`, `sumi.db`, `sumi://page/<id>`, `@sumi/ink-core`, `sumi.exe`).                                                                                    | Step 0 instruction: final brand identity while keeping generic technical identifiers (`ink-core`, `inkWord`, `inkStore`).                            | `AGENTS.md`, `docs/*.md`, `PROGRESS.md`, `SKILLS_SETUP.md`, `MASTER_PROMPT.md` |
 
 ## Blockers
 
@@ -94,6 +94,6 @@ Checks only the user can do (real HS64 pen, visual feel, latency by eye). The ag
 9. Hardware/visual checks (HS64 pen, GPU feel) go to `Human checks` as `PENDING`; automated suites use synthetic `PointerEvent`s and Hershey Simplex synthetic handwriting fixtures.
 10. Work proceeds strictly phase by phase (`P0` → `P6`), test-first, with frequent green commits pushed to GitHub and verified via CI before merging and tagging `p<n>-done`.
 
-| Date | Phase | Done | Checks output (summary) |
-| ---- | ----- | ---- | ----------------------- |
+| Date       | Phase                  | Done                                                                                                                                                                                                                                                                                                | Checks output (summary)                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 2026-12-08 | P0 · Pen and GPU spike | Completed P0 workspace, `ink-core` tessellation/codec/WASM + 20 synthetic Hershey Simplex fixtures, Tauri 2 shell (`--force_high_performance_gpu`, tracing, icons, fixture IPC), Input Router (`IN-01`), WebGPU live ink + Canvas 2D fallback, `PerfOverlay`, `PenTestPage`, and `FixtureRecorder`. | `pnpm wasm` (exit 0); `pnpm --filter sumi build` (`tsc --noEmit` + Vite 45 modules, exit 0); `pnpm lint` (Biome 41 files, clippy `-- -D warnings`, `cargo fmt --check`, exit 0); `pnpm test` (`ink-core` 8 passed, `sumi_lib` 4 passed, Vitest 4 files / 23 tests passed); `cargo bench -p ink-core -- --test` (3 benchmarks ok); browser check (`http://localhost:1420` 0 console errors, WebGPU active); zero-comment audit clean. |
