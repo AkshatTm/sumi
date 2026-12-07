@@ -1,4 +1,5 @@
-import { mergeAttributes, Node } from '@tiptap/react';
+import { mergeAttributes, Node, ReactNodeViewRenderer } from '@tiptap/react';
+import { SketchView } from './SketchView';
 
 export const SketchNode = Node.create({
   name: 'sketch',
@@ -63,5 +64,9 @@ export const SketchNode = Node.create({
         style: `height: calc(var(--rule-spacing) * ${heightLines})`,
       }),
     ];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(SketchView);
   },
 });

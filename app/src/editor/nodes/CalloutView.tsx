@@ -3,6 +3,7 @@ import {
   NodeViewWrapper,
   type ReactNodeViewProps,
 } from '@tiptap/react';
+import { AnchoredSketchLayer } from '../../draw/AnchoredSketchLayer';
 
 export type CalloutKind = 'key' | 'complexity' | 'edge' | 'mistake' | 'note';
 
@@ -52,6 +53,7 @@ export function normalizeCalloutKind(raw: unknown): CalloutKind {
 
 export function CalloutView({ node, updateAttributes }: ReactNodeViewProps) {
   const blockId = typeof node.attrs.id === 'string' ? node.attrs.id : '';
+  const sketchRev = Number(node.attrs.sketchRev ?? 0);
   const kind = normalizeCalloutKind(node.attrs.kind);
   const meta = CALLOUT_META[kind];
 
@@ -64,7 +66,7 @@ export function CalloutView({ node, updateAttributes }: ReactNodeViewProps) {
         borderLeftColor: meta.color,
         backgroundColor: meta.tint,
       }}
-      className="sumi-callout"
+      className="sumi-callout relative"
     >
       <div
         contentEditable={false}
@@ -94,6 +96,7 @@ export function CalloutView({ node, updateAttributes }: ReactNodeViewProps) {
       </div>
 
       <NodeViewContent className="min-w-0" />
+      <AnchoredSketchLayer blockId={blockId} rev={sketchRev} />
     </NodeViewWrapper>
   );
 }

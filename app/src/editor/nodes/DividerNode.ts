@@ -1,4 +1,5 @@
 import { mergeAttributes, Node } from '@tiptap/react';
+import { createSketchRevAttribute } from './sketchRevAttr';
 
 export const DividerNode = Node.create({
   name: 'divider',
@@ -17,6 +18,7 @@ export const DividerNode = Node.create({
             ? { 'data-block-id': attributes.id }
             : {},
       },
+      sketchRev: createSketchRevAttribute(),
     };
   },
 

@@ -7,11 +7,18 @@ import {
 import { FixtureRecorder } from './dev/FixtureRecorder';
 import { PenTestPage } from './dev/PenTestPage';
 import {
+  copyLassoedStrokes,
+  deleteLassoedStrokes,
+  pasteCopiedSketchStrokes,
+} from './draw/sketchActions';
+import {
   canSplitInkWordAtSelection,
   splitInkWordAtSelection,
 } from './editor/extensions/BlockActions';
 import { InputRouter } from './input/inputRouter';
 import {
+  getActiveDrawSurface,
+  getActivePagePanHandler,
   getActivePageSurface,
   getActiveStripSurface,
   getStripControl,
@@ -26,6 +33,7 @@ import { TemplatePicker } from './palette/TemplatePicker';
 import { PerfOverlay } from './perf/PerfOverlay';
 import { Sidebar } from './sidebar/Sidebar';
 import { useEditorUiStore } from './stores/editorUiStore';
+import { useInkStore } from './stores/inkStore';
 import { type DevTab, useModeStore } from './stores/modeStore';
 import { usePageStore } from './stores/pageStore';
 import { useSettingsStore } from './stores/settingsStore';
@@ -204,10 +212,26 @@ export function App() {
     };
 
     const resolveTarget = (): StripSurfaceHandler | null => {
+      if (useModeStore.getState().mode === 'draw' && getActiveDrawSurface()) {
+        return getActiveDrawSurface();
+      }
       if (penInsideStrip || !getActivePageSurface()) {
         return getActiveStripSurface();
       }
       return getActivePageSurface();
+    };
+
+    const getActiveRuleSpacing = (): number => {
+      const activePage = usePageStore.getState().activePage;
+      if (!activePage) {
+        return 28;
+      }
+      const nb = useTreeStore
+        .getState()
+        .notebooks.find((n) =>
+          n.sections.some((sec) => sec.id === activePage.sectionId),
+        );
+      return nb?.ruleSpacing ?? 28;
     };
 
     const router = new InputRouter({
@@ -222,23 +246,46 @@ export function App() {
           penInsideStrip = insideStrip;
         }
       },
+      onPenModifiers: (shiftKey, altKey) => {
+        getActiveDrawSurface()?.onModifiers?.(shiftKey, altKey);
+      },
+      onPanDelta: (dx, dy) => {
+        getActivePagePanHandler()?.(dx, dy);
+      },
       onHover: (x, y, effectiveMode) => {
         resolveTarget()?.onHover?.(x, y, effectiveMode);
       },
       onHoverLeave: () => {
         getActiveStripSurface()?.onHoverLeave?.();
         getActivePageSurface()?.onHoverLeave?.();
+        getActiveDrawSurface()?.onHoverLeave?.();
       },
       onStrokeStart: (x, y, t, mode, pressure) => {
+        if (mode === 'draw') {
+          getActiveDrawSurface()?.onStrokeStart?.(x, y, t, mode, pressure);
+          return;
+        }
         getActiveStripSurface()?.onStrokeStart?.(x, y, t, mode, pressure);
       },
       onStrokeMove: (x, y, t, mode, pressure) => {
+        if (mode === 'draw') {
+          getActiveDrawSurface()?.onStrokeMove?.(x, y, t, mode, pressure);
+          return;
+        }
         getActiveStripSurface()?.onStrokeMove?.(x, y, t, mode, pressure);
       },
       onStrokePredicted: (predicted, mode) => {
+        if (mode === 'draw') {
+          getActiveDrawSurface()?.onStrokePredicted?.(predicted, mode);
+          return;
+        }
         getActiveStripSurface()?.onStrokePredicted?.(predicted, mode);
       },
       onStrokeEnd: (mode) => {
+        if (mode === 'draw') {
+          getActiveDrawSurface()?.onStrokeEnd?.(mode);
+          return;
+        }
         getActiveStripSurface()?.onStrokeEnd?.(mode);
       },
       onLassoStart: (x, y, t) => {
@@ -276,6 +323,58 @@ export function App() {
         if (ctx.overlayOpen) {
           return false;
         }
+        const currentMode = useModeStore.getState().mode;
+        if (currentMode === 'draw') {
+          if (
+            event.key === 'Escape' &&
+            !event.ctrlKey &&
+            !event.altKey &&
+            !event.metaKey &&
+            !event.shiftKey
+          ) {
+            const inkState = useInkStore.getState();
+            if (inkState.lassoedSketchSelection !== null) {
+              inkState.setLassoedSketchSelection(null);
+              return true;
+            }
+            useModeStore.getState().setMode('write');
+            return true;
+          }
+
+          const lassoed = useInkStore.getState().lassoedSketchSelection;
+          const hasSketchSelection =
+            lassoed !== null && lassoed.strokeIds.length > 0;
+          if (
+            hasSketchSelection &&
+            (event.key === 'Backspace' || event.key === 'Delete') &&
+            !event.ctrlKey &&
+            !event.altKey &&
+            !event.metaKey &&
+            !event.shiftKey
+          ) {
+            return ctx.editor ? deleteLassoedStrokes(ctx.editor) : false;
+          }
+
+          if (
+            (event.ctrlKey || event.metaKey) &&
+            !event.shiftKey &&
+            !event.altKey
+          ) {
+            const lower = event.key.toLowerCase();
+            if (lower === 'c' && hasSketchSelection && ctx.editor) {
+              return copyLassoedStrokes(ctx.editor);
+            }
+            if (
+              lower === 'v' &&
+              useInkStore.getState().copiedSketchStrokes.length > 0 &&
+              ctx.editor
+            ) {
+              void pasteCopiedSketchStrokes(ctx.editor, getActiveRuleSpacing());
+              return true;
+            }
+          }
+        }
+
         const active =
           typeof document !== 'undefined' ? document.activeElement : null;
         if (isInputFocusedOutsideEditor(active)) {

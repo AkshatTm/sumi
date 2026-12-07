@@ -52,7 +52,7 @@
   background-color: var(--bg-code);
   border: 1px solid var(--line);
   border-radius: 8px;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .sumi-codeblock-collapsed .cm-scroller {
@@ -91,10 +91,6 @@
 .sumi-sketch-placeholder {
   width: 100%;
   min-height: var(--rule-spacing);
-}
-
-[data-mode="draw"] .sumi-sketch-placeholder {
-  outline: 1px dashed var(--line);
 }
 
 .sumi-ink-word {

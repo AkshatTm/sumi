@@ -3,9 +3,11 @@ import {
   NodeViewWrapper,
   type ReactNodeViewProps,
 } from '@tiptap/react';
+import { AnchoredSketchLayer } from '../../draw/AnchoredSketchLayer';
 
 export function ToggleView({ node, updateAttributes }: ReactNodeViewProps) {
   const blockId = typeof node.attrs.id === 'string' ? node.attrs.id : '';
+  const sketchRev = Number(node.attrs.sketchRev ?? 0);
   const open = Boolean(node.attrs.open);
   const summary =
     typeof node.attrs.summary === 'string' ? node.attrs.summary : 'Toggle';
@@ -15,7 +17,7 @@ export function ToggleView({ node, updateAttributes }: ReactNodeViewProps) {
       data-testid="toggle-block"
       data-block-id={blockId}
       data-open={String(open)}
-      className="sumi-toggle"
+      className="sumi-toggle relative"
     >
       <div
         contentEditable={false}
@@ -60,6 +62,7 @@ export function ToggleView({ node, updateAttributes }: ReactNodeViewProps) {
       >
         <NodeViewContent />
       </div>
+      <AnchoredSketchLayer blockId={blockId} rev={sketchRev} />
     </NodeViewWrapper>
   );
 }

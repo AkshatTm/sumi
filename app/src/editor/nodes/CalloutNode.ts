@@ -1,5 +1,6 @@
 import { mergeAttributes, Node, ReactNodeViewRenderer } from '@tiptap/react';
 import { CalloutView, normalizeCalloutKind } from './CalloutView';
+import { createSketchRevAttribute } from './sketchRevAttr';
 
 export const CalloutNode = Node.create({
   name: 'callout',
@@ -26,6 +27,7 @@ export const CalloutNode = Node.create({
           'data-callout-kind': normalizeCalloutKind(attributes.kind),
         }),
       },
+      sketchRev: createSketchRevAttribute(),
     };
   },
 

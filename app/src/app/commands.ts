@@ -17,6 +17,7 @@ import {
   parseVsCodeClipboardMode,
 } from '../editor/languageDetect';
 import { getStripControl } from '../input/stripSurfaceBridge';
+import { useInkStore } from '../stores/inkStore';
 import { useModeStore } from '../stores/modeStore';
 import { usePageStore } from '../stores/pageStore';
 import { useSettingsStore } from '../stores/settingsStore';
@@ -594,7 +595,12 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     title: 'Toggle Free-draw Mode',
     category: 'Modes',
     shortcut: shortcutFor('mode.toggleDraw'),
-    run: () => useModeStore.getState().toggleDrawMode(),
+    run: () => {
+      if (useModeStore.getState().mode === 'draw') {
+        useInkStore.getState().setLassoedSketchSelection(null);
+      }
+      useModeStore.getState().toggleDrawMode();
+    },
   },
   {
     id: 'mode.toggleErase',
