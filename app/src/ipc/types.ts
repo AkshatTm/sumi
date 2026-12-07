@@ -142,3 +142,45 @@ export interface TemplateRecord {
   name: string;
   docJson: string;
 }
+
+export interface CalibrationData {
+  xHeight: number;
+  slantDeg: number;
+  wordGap: number;
+  samples: number;
+}
+
+export interface LayoutParamsInput {
+  ruleSpacing: number;
+  level: SizeLevelName;
+  strokeWidth: number;
+  slantCorrection: boolean;
+}
+
+export interface NormalizedWordPayload {
+  width: number;
+  height: number;
+  baseline: number;
+  svgPath: string;
+  strokesBytes: number[];
+  rawStrokesBytes: number[];
+}
+
+export type NormalizeLinePayload =
+  | {
+      kind: 'words';
+      words: NormalizedWordPayload[];
+      updatedCalibration: CalibrationData;
+    }
+  | {
+      kind: 'scratchOut';
+      hitRect: {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+      };
+    }
+  | {
+      kind: 'empty';
+    };

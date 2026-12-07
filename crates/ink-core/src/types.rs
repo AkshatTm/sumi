@@ -30,18 +30,26 @@ pub enum SizeLevel {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Calibration {
+    #[serde(alias = "x_height")]
     pub x_height: f32,
+    #[serde(alias = "slant_deg")]
     pub slant_deg: f32,
+    #[serde(alias = "word_gap")]
     pub word_gap: f32,
     pub samples: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LayoutParams {
+    #[serde(alias = "rule_spacing")]
     pub rule_spacing: f32,
     pub level: SizeLevel,
+    #[serde(alias = "stroke_width")]
     pub stroke_width: f32,
+    #[serde(alias = "slant_correction")]
     pub slant_correction: bool,
 }
 
@@ -87,4 +95,6 @@ pub enum InkCoreError {
     TessellationFailed,
     #[error("invalid compressed stroke payload")]
     CodecDecodeFailed,
+    #[error("invalid json payload: {0}")]
+    InvalidJson(String),
 }

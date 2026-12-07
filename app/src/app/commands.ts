@@ -1,11 +1,14 @@
 import type { Editor } from '@tiptap/react';
 import {
   deleteCurrentBlock,
+  deleteLastWord,
   insertCallout,
   insertCodeBlockWithText,
   insertDivider,
   insertToggle,
+  joinSelectedInkWords,
   moveCurrentBlock,
+  setInkColor,
   setSizeLevel,
   stepSizeLevel,
 } from '../editor/extensions/BlockActions';
@@ -13,8 +16,10 @@ import {
   detectCodeLanguage,
   parseVsCodeClipboardMode,
 } from '../editor/languageDetect';
+import { getStripControl } from '../input/stripSurfaceBridge';
 import { useModeStore } from '../stores/modeStore';
 import { usePageStore } from '../stores/pageStore';
+import { useSettingsStore } from '../stores/settingsStore';
 import { useTreeStore } from '../stores/treeStore';
 import defaultKeymapJson from './keymap.default.json';
 
@@ -23,6 +28,7 @@ export type CommandCategory =
   | 'View'
   | 'Edit'
   | 'Size Levels'
+  | 'Ink'
   | 'Blocks'
   | 'Page'
   | 'Modes';
@@ -32,6 +38,7 @@ export const COMMAND_CATEGORIES: readonly CommandCategory[] = [
   'View',
   'Edit',
   'Size Levels',
+  'Ink',
   'Blocks',
   'Page',
   'Modes',
@@ -90,6 +97,18 @@ function canRunEditorHistory(ctx: CommandContext): boolean {
   const active =
     typeof document !== 'undefined' ? document.activeElement : null;
   return !isStandaloneFormInput(active);
+}
+
+function canDeleteLastWord(ctx: CommandContext): boolean {
+  if (!canRunEditorHistory(ctx)) {
+    return false;
+  }
+  const active =
+    typeof document !== 'undefined' ? document.activeElement : null;
+  if (active && active.closest('.cm-editor') !== null) {
+    return false;
+  }
+  return true;
 }
 
 async function readBlobText(blob: Blob): Promise<string> {
@@ -333,6 +352,97 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     run: (ctx) => {
       stepSizeLevel(ctx.editor, -1);
     },
+  },
+  {
+    id: 'ink.colorWhite',
+    title: 'Ink Color: White',
+    category: 'Ink',
+    shortcut: shortcutFor('ink.colorWhite'),
+    keywords: ['color', 'white', 'pen'],
+    when: (ctx) => !ctx.overlayOpen,
+    run: (ctx) => {
+      setInkColor(ctx.editor, 0);
+    },
+  },
+  {
+    id: 'ink.colorBlue',
+    title: 'Ink Color: Blue',
+    category: 'Ink',
+    shortcut: shortcutFor('ink.colorBlue'),
+    keywords: ['color', 'blue', 'pen'],
+    when: (ctx) => !ctx.overlayOpen,
+    run: (ctx) => {
+      setInkColor(ctx.editor, 1);
+    },
+  },
+  {
+    id: 'ink.colorRed',
+    title: 'Ink Color: Red',
+    category: 'Ink',
+    shortcut: shortcutFor('ink.colorRed'),
+    keywords: ['color', 'red', 'mistake'],
+    when: (ctx) => !ctx.overlayOpen,
+    run: (ctx) => {
+      setInkColor(ctx.editor, 2);
+    },
+  },
+  {
+    id: 'ink.colorHighlight',
+    title: 'Ink Color: Highlighter',
+    category: 'Ink',
+    shortcut: shortcutFor('ink.colorHighlight'),
+    keywords: ['color', 'highlight', 'yellow'],
+    when: (ctx) => !ctx.overlayOpen,
+    run: (ctx) => {
+      setInkColor(ctx.editor, 3);
+    },
+  },
+  {
+    id: 'ink.joinWords',
+    title: 'Join Selected Ink Words',
+    category: 'Ink',
+    shortcut: shortcutFor('ink.joinWords'),
+    keywords: ['merge', 'join', 'words'],
+    when: canEditBlocks,
+    run: (ctx) => {
+      if (ctx.editor) {
+        return joinSelectedInkWords(ctx.editor).then(() => undefined);
+      }
+      return undefined;
+    },
+  },
+  {
+    id: 'ink.deleteLastWord',
+    title: 'Delete Last Word',
+    category: 'Ink',
+    shortcut: shortcutFor('ink.deleteLastWord'),
+    keywords: ['backspace', 'delete', 'word'],
+    when: canDeleteLastWord,
+    run: (ctx) => {
+      if (ctx.editor) {
+        deleteLastWord(ctx.editor);
+      }
+    },
+  },
+  {
+    id: 'strip.clear',
+    title: 'Clear Writing Strip',
+    category: 'Ink',
+    shortcut: shortcutFor('strip.clear'),
+    keywords: ['clear', 'strip', 'escape'],
+    when: (ctx) =>
+      !ctx.overlayOpen && (getStripControl()?.hasStrokes() ?? false),
+    run: () => {
+      getStripControl()?.clear();
+    },
+  },
+  {
+    id: 'strip.calibrate',
+    title: 'Calibrate Handwriting',
+    category: 'Ink',
+    shortcut: shortcutFor('strip.calibrate'),
+    keywords: ['calibrate', 'handwriting', 'x-height', 'slant'],
+    run: () => useSettingsStore.getState().setCalibrationModalOpen(true),
   },
   {
     id: 'block.pasteCode',
