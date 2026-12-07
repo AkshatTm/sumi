@@ -45,12 +45,12 @@ Summarise your understanding in 10 lines at the top of the `PROGRESS.md` session
 
 Split independent work across parallel subagents, each with a clear file ownership boundary so they never edit the same files:
 
-| Track | Owns | Can run in parallel with |
-| --- | --- | --- |
-| A · ink-core | `crates/ink-core/**` | B, C |
-| B · backend | `src-tauri/**` | A, C |
-| C · frontend | `app/**` | A, B (agree IPC types first) |
-| D · tests and E2E | `e2e/**`, test helpers | After A–C land a slice |
+| Track             | Owns                   | Can run in parallel with     |
+| ----------------- | ---------------------- | ---------------------------- |
+| A · ink-core      | `crates/ink-core/**`   | B, C                         |
+| B · backend       | `src-tauri/**`         | A, C                         |
+| C · frontend      | `app/**`               | A, B (agree IPC types first) |
+| D · tests and E2E | `e2e/**`, test helpers | After A–C land a slice       |
 
 - Before starting parallel tracks in a phase, the orchestrator writes the shared contracts (IPC command signatures and TypeScript types, WASM function signatures) and commits them. Subagents code against those contracts.
 - Each subagent gets: its track, the phase task list, the relevant doc sections, `AGENTS.md`, and its definition of done.

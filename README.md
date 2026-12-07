@@ -4,15 +4,15 @@ A local-first Windows desktop notebook for handwritten coding notes (DSA, Rust, 
 
 ## Phase Status
 
-| Phase | Scope | Status | Tag |
-| --- | --- | --- | --- |
-| P0 | Pen and GPU spike | In progress | — |
-| P1 | Database and shell | Not started | — |
-| P2 | Typed editor | Not started | — |
-| P3 | Ink engine and writing strip | Not started | — |
-| P4 | Free-draw mode | Not started | — |
-| P5 | Find everything | Not started | — |
-| P6 | Polish and export | Not started | — |
+| Phase | Scope                        | Status                  | Tag       |
+| ----- | ---------------------------- | ----------------------- | --------- |
+| P0    | Pen and GPU spike            | Automated checks passed | `p0-done` |
+| P1    | Database and shell           | Not started             | —         |
+| P2    | Typed editor                 | Not started             | —         |
+| P3    | Ink engine and writing strip | Not started             | —         |
+| P4    | Free-draw mode               | Not started             | —         |
+| P5    | Find everything              | Not started             | —         |
+| P6    | Polish and export            | Not started             | —         |
 
 ## What Sumi Is
 

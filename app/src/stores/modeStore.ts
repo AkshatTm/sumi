@@ -1,0 +1,151 @@
+import { create } from 'zustand';
+
+export type InputMode = 'write' | 'draw' | 'erase';
+export type EffectivePenMode = 'write' | 'draw' | 'erase' | 'lasso';
+export type DevTab = 'pen-test' | 'fixture-recorder';
+export type RenderBackend = 'webgpu' | 'canvas2d' | 'uninitialized';
+
+export interface GpuAdapterSummary {
+  backend: RenderBackend;
+  vendor: string;
+  architecture: string;
+  device: string;
+  description: string;
+  isNvidia: boolean;
+  warningReason: string | null;
+}
+
+export interface PointerTelemetry {
+  pointerType: string;
+  eventType: string;
+  buttons: number;
+  pressure: number;
+  x: number;
+  y: number;
+  coalescedCount: number;
+  predictedCount: number;
+  effectiveMode: EffectivePenMode | 'passthrough';
+  timestamp: number;
+}
+
+export interface ModeState {
+  mode: InputMode;
+  lassoActive: boolean;
+  fullPage: boolean;
+  sidebarOpen: boolean;
+  penNotDetectedBanner: boolean;
+  gpuWarningBanner: boolean;
+  gpuInfo: GpuAdapterSummary;
+  perfOverlayOpen: boolean;
+  activeDevTab: DevTab;
+  lastPointerEventSummary: PointerTelemetry;
+  setMode: (mode: InputMode) => void;
+  toggleDrawMode: () => void;
+  toggleEraseMode: () => void;
+  setLassoActive: (active: boolean) => void;
+  setFullPage: (fullPage: boolean) => void;
+  toggleFullPage: () => void;
+  setSidebarOpen: (open: boolean) => void;
+  setPenNotDetectedBanner: (visible: boolean) => void;
+  dismissPenNotDetectedBanner: () => void;
+  setGpuInfo: (info: GpuAdapterSummary) => void;
+  setGpuWarningBanner: (visible: boolean) => void;
+  dismissGpuWarningBanner: () => void;
+  setPerfOverlayOpen: (open: boolean) => void;
+  togglePerfOverlay: () => void;
+  setActiveDevTab: (tab: DevTab) => void;
+  setLastPointerEventSummary: (summary: PointerTelemetry) => void;
+  reset: () => void;
+}
+
+export const INITIAL_GPU_INFO: GpuAdapterSummary = {
+  backend: 'uninitialized',
+  vendor: '',
+  architecture: '',
+  device: '',
+  description: '',
+  isNvidia: false,
+  warningReason: null,
+};
+
+export const INITIAL_POINTER_TELEMETRY: PointerTelemetry = {
+  pointerType: 'none',
+  eventType: 'none',
+  buttons: 0,
+  pressure: 0,
+  x: 0,
+  y: 0,
+  coalescedCount: 0,
+  predictedCount: 0,
+  effectiveMode: 'write',
+  timestamp: 0,
+};
+
+export const useModeStore = create<ModeState>((set) => ({
+  mode: 'write',
+  lassoActive: false,
+  fullPage: false,
+  sidebarOpen: true,
+  penNotDetectedBanner: false,
+  gpuWarningBanner: false,
+  gpuInfo: INITIAL_GPU_INFO,
+  perfOverlayOpen: false,
+  activeDevTab: 'pen-test',
+  lastPointerEventSummary: INITIAL_POINTER_TELEMETRY,
+  setMode: (mode) => set({ mode }),
+  toggleDrawMode: () =>
+    set((state) => ({
+      mode: state.mode === 'draw' ? 'write' : 'draw',
+    })),
+  toggleEraseMode: () =>
+    set((state) => ({
+      mode: state.mode === 'erase' ? 'write' : 'erase',
+    })),
+  setLassoActive: (lassoActive) =>
+    set((state) =>
+      state.lassoActive === lassoActive ? state : { lassoActive },
+    ),
+  setFullPage: (fullPage) => set({ fullPage, sidebarOpen: !fullPage }),
+  toggleFullPage: () =>
+    set((state) => {
+      const nextFullPage = !state.fullPage;
+      return {
+        fullPage: nextFullPage,
+        sidebarOpen: !nextFullPage,
+      };
+    }),
+  setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
+  setPenNotDetectedBanner: (penNotDetectedBanner) =>
+    set((state) =>
+      state.penNotDetectedBanner === penNotDetectedBanner
+        ? state
+        : { penNotDetectedBanner },
+    ),
+  dismissPenNotDetectedBanner: () => set({ penNotDetectedBanner: false }),
+  setGpuInfo: (gpuInfo) =>
+    set({
+      gpuInfo,
+      gpuWarningBanner: !gpuInfo.isNvidia && gpuInfo.warningReason !== null,
+    }),
+  setGpuWarningBanner: (gpuWarningBanner) => set({ gpuWarningBanner }),
+  dismissGpuWarningBanner: () => set({ gpuWarningBanner: false }),
+  setPerfOverlayOpen: (perfOverlayOpen) => set({ perfOverlayOpen }),
+  togglePerfOverlay: () =>
+    set((state) => ({ perfOverlayOpen: !state.perfOverlayOpen })),
+  setActiveDevTab: (activeDevTab) => set({ activeDevTab }),
+  setLastPointerEventSummary: (lastPointerEventSummary) =>
+    set({ lastPointerEventSummary }),
+  reset: () =>
+    set({
+      mode: 'write',
+      lassoActive: false,
+      fullPage: false,
+      sidebarOpen: true,
+      penNotDetectedBanner: false,
+      gpuWarningBanner: false,
+      gpuInfo: INITIAL_GPU_INFO,
+      perfOverlayOpen: false,
+      activeDevTab: 'pen-test',
+      lastPointerEventSummary: INITIAL_POINTER_TELEMETRY,
+    }),
+}));
