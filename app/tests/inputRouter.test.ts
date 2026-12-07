@@ -552,4 +552,174 @@ describe('InputRouter integration', () => {
     );
     expect(onTogglePerfOverlay).toHaveBeenCalledTimes(1);
   });
+
+  it('NV-02, NV-03, NV-08, DB-03: handles Phase 1 keyboard shortcuts and Ctrl+wheel zoom while blocking Ctrl+Q', () => {
+    const onQuickSwitcher = vi.fn();
+    const onNewPage = vi.fn();
+    const onNextPage = vi.fn();
+    const onPrevPage = vi.fn();
+    const onToggleSidebar = vi.fn();
+    const onToggleFullPage = vi.fn();
+    const onZoomIn = vi.fn();
+    const onZoomOut = vi.fn();
+    const onZoomReset = vi.fn();
+    const onCheckpoint = vi.fn();
+
+    mountRouter({
+      onQuickSwitcher,
+      onNewPage,
+      onNextPage,
+      onPrevPage,
+      onToggleSidebar,
+      onToggleFullPage,
+      onZoomIn,
+      onZoomOut,
+      onZoomReset,
+      onCheckpoint,
+    });
+
+    const ctrlQ = new KeyboardEvent('keydown', {
+      key: 'q',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(ctrlQ);
+    expect(ctrlQ.defaultPrevented).toBe(true);
+    expect(onQuickSwitcher).toHaveBeenCalledTimes(1);
+
+    const ctrlUpperQ = new KeyboardEvent('keydown', {
+      key: 'Q',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(ctrlUpperQ);
+    expect(ctrlUpperQ.defaultPrevented).toBe(true);
+
+    const ctrlN = new KeyboardEvent('keydown', {
+      key: 'n',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(ctrlN);
+    expect(ctrlN.defaultPrevented).toBe(true);
+    expect(onNewPage).toHaveBeenCalledTimes(1);
+
+    const ctrlTab = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(ctrlTab);
+    expect(ctrlTab.defaultPrevented).toBe(true);
+    expect(onNextPage).toHaveBeenCalledTimes(1);
+
+    const ctrlShiftTab = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(ctrlShiftTab);
+    expect(ctrlShiftTab.defaultPrevented).toBe(true);
+    expect(onPrevPage).toHaveBeenCalledTimes(1);
+
+    const ctrlShiftS = new KeyboardEvent('keydown', {
+      key: 'S',
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(ctrlShiftS);
+    expect(ctrlShiftS.defaultPrevented).toBe(true);
+    expect(onToggleSidebar).toHaveBeenCalledTimes(1);
+
+    const ctrlS = new KeyboardEvent('keydown', {
+      key: 's',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(ctrlS);
+    expect(ctrlS.defaultPrevented).toBe(true);
+    expect(onCheckpoint).toHaveBeenCalledTimes(1);
+
+    const f11 = new KeyboardEvent('keydown', {
+      key: 'F11',
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(f11);
+    expect(f11.defaultPrevented).toBe(true);
+    expect(onToggleFullPage).toHaveBeenCalledTimes(1);
+
+    const ctrlEq = new KeyboardEvent('keydown', {
+      key: '=',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    const ctrlPlus = new KeyboardEvent('keydown', {
+      key: '+',
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    const ctrlMinus = new KeyboardEvent('keydown', {
+      key: '-',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    const ctrlZero = new KeyboardEvent('keydown', {
+      key: '0',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(ctrlEq);
+    window.dispatchEvent(ctrlPlus);
+    window.dispatchEvent(ctrlMinus);
+    window.dispatchEvent(ctrlZero);
+    expect(ctrlEq.defaultPrevented).toBe(true);
+    expect(ctrlPlus.defaultPrevented).toBe(true);
+    expect(ctrlMinus.defaultPrevented).toBe(true);
+    expect(ctrlZero.defaultPrevented).toBe(true);
+    expect(onZoomIn).toHaveBeenCalledTimes(2);
+    expect(onZoomOut).toHaveBeenCalledTimes(1);
+    expect(onZoomReset).toHaveBeenCalledTimes(1);
+
+    const wheelIn = new WheelEvent('wheel', {
+      ctrlKey: true,
+      deltaY: -120,
+      bubbles: true,
+      cancelable: true,
+    });
+    const wheelOut = new WheelEvent('wheel', {
+      ctrlKey: true,
+      deltaY: 120,
+      bubbles: true,
+      cancelable: true,
+    });
+    const plainWheel = new WheelEvent('wheel', {
+      ctrlKey: false,
+      deltaY: 120,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(wheelIn);
+    window.dispatchEvent(wheelOut);
+    window.dispatchEvent(plainWheel);
+    expect(wheelIn.defaultPrevented).toBe(true);
+    expect(wheelOut.defaultPrevented).toBe(true);
+    expect(plainWheel.defaultPrevented).toBe(false);
+    expect(onZoomIn).toHaveBeenCalledTimes(3);
+    expect(onZoomOut).toHaveBeenCalledTimes(2);
+  });
 });

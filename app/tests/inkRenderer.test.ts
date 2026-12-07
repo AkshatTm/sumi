@@ -212,6 +212,10 @@ describe('PenTestPage integration', () => {
       render(createElement(App));
     });
 
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('dev-p0-spike-toggle'));
+    });
+
     const counterBtn = screen.getByTestId('in01-counter-btn');
     const textInput = screen.getByTestId('in01-text-input');
     const canvas = screen.getByTestId('pen-test-canvas');

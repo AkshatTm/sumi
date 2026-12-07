@@ -1,0 +1,355 @@
+import { ulid } from 'ulid';
+import { create } from 'zustand';
+import {
+  checkpoint,
+  chooseDbFolder,
+  getDbStatus,
+  getPage,
+  restoreLatestBackup,
+} from '../ipc/client';
+import type { DbStatus, HeadingRecord, PageData } from '../ipc/types';
+import { SaveQueue, type SaveStatus } from './saveQueue';
+import { useTreeStore } from './treeStore';
+
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 2.0;
+const ZOOM_STEP = 0.1;
+
+interface JsonNode {
+  type?: string;
+  text?: string;
+  attrs?: {
+    id?: string;
+    level?: number;
+  };
+  content?: JsonNode[];
+}
+
+function clampZoom(value: number): number {
+  const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value));
+  return Math.round(clamped * 100) / 100;
+}
+
+function collectNodeText(node: JsonNode): string {
+  if (node.type === 'text') {
+    return typeof node.text === 'string' ? node.text : '';
+  }
+  if (!Array.isArray(node.content)) {
+    return '';
+  }
+  let out = '';
+  for (const child of node.content) {
+    out += collectNodeText(child);
+  }
+  return out;
+}
+
+export function extractBodyText(docJson: string): string {
+  try {
+    const parsed = JSON.parse(docJson) as JsonNode;
+    if (!Array.isArray(parsed.content) || parsed.content.length === 0) {
+      return '';
+    }
+    return parsed.content.map(collectNodeText).join('\n');
+  } catch {
+    return '';
+  }
+}
+
+export function buildDocJsonFromText(
+  text: string,
+  existingDocJson?: string,
+): string {
+  let existingBlocks: JsonNode[] = [];
+  if (existingDocJson) {
+    try {
+      const parsed = JSON.parse(existingDocJson) as JsonNode;
+      if (Array.isArray(parsed.content)) {
+        existingBlocks = parsed.content;
+      }
+    } catch {
+      existingBlocks = [];
+    }
+  }
+
+  const lines = text.split('\n');
+  const content = lines.map((line, index) => {
+    const prev = existingBlocks[index];
+    const id =
+      prev?.attrs?.id && prev.attrs.id.length > 0 ? prev.attrs.id : ulid();
+    const level = typeof prev?.attrs?.level === 'number' ? prev.attrs.level : 1;
+    return {
+      type: 'paragraph',
+      attrs: { id, level },
+      content: line.length > 0 ? [{ type: 'text', text: line }] : [],
+    };
+  });
+
+  return JSON.stringify({
+    type: 'doc',
+    content,
+  });
+}
+
+function extractHeadings(docJson: string): HeadingRecord[] {
+  try {
+    const parsed = JSON.parse(docJson) as JsonNode;
+    if (!Array.isArray(parsed.content)) {
+      return [];
+    }
+    const headings: HeadingRecord[] = [];
+    parsed.content.forEach((node, index) => {
+      const level = node.attrs?.level;
+      if (level === 2 || level === 3) {
+        const blockId = node.attrs?.id ?? `block-${index}`;
+        const text = collectNodeText(node);
+        headings.push({
+          blockId,
+          level,
+          text: text.length > 0 ? text : null,
+          position: index,
+        });
+      }
+    });
+    return headings;
+  } catch {
+    return [];
+  }
+}
+
+export interface PageState {
+  activePage: PageData | null;
+  saveStatus: SaveStatus;
+  saveError: string | null;
+  zoom: number;
+  dbStatus: DbStatus | null;
+  checkpointNotice: string | null;
+  loading: boolean;
+  openPage: (id: string | null) => Promise<void>;
+  flushSave: () => Promise<void>;
+  updateTitle: (title: string) => void;
+  updateBodyText: (text: string) => void;
+  createCheckpoint: (label?: string) => Promise<number | null>;
+  dismissCheckpointNotice: () => void;
+  clearSaveError: () => void;
+  zoomIn: () => void;
+  zoomOut: () => void;
+  zoomReset: () => void;
+  setZoom: (zoom: number) => void;
+  refreshDbStatus: () => Promise<DbStatus>;
+  restoreBackup: () => Promise<void>;
+  chooseDbFolder: (path: string) => Promise<void>;
+  reset: () => void;
+}
+
+let openSeq = 0;
+
+const saveQueue = new SaveQueue({
+  debounceMs: 300,
+  onStatusChange: (status, error) => {
+    usePageStore.setState({ saveStatus: status, saveError: error });
+  },
+  onSaved: (pageId, newRev) => {
+    usePageStore.setState((state) => {
+      if (!state.activePage || state.activePage.id !== pageId) {
+        return state;
+      }
+      return {
+        activePage: {
+          ...state.activePage,
+          rev: newRev,
+          updatedAt: Date.now(),
+        },
+      };
+    });
+  },
+});
+
+export const usePageStore = create<PageState>((set, get) => ({
+  activePage: null,
+  saveStatus: 'saved',
+  saveError: null,
+  zoom: 1.0,
+  dbStatus: null,
+  checkpointNotice: null,
+  loading: false,
+
+  openPage: async (id) => {
+    const seq = ++openSeq;
+    const current = get().activePage;
+    if (current !== null && current.id !== id) {
+      try {
+        await saveQueue.flush();
+      } catch {
+        set({ saveStatus: 'error' });
+      }
+    }
+
+    if (seq !== openSeq) {
+      return;
+    }
+
+    if (id === null) {
+      saveQueue.reset('', 0);
+      set({
+        activePage: null,
+        saveStatus: 'saved',
+        saveError: null,
+        loading: false,
+      });
+      return;
+    }
+
+    set({ loading: true });
+    try {
+      const page = await getPage(id);
+      if (seq !== openSeq) {
+        return;
+      }
+      saveQueue.reset(page.id, page.rev);
+      set({
+        activePage: page,
+        saveStatus: 'saved',
+        saveError: null,
+        loading: false,
+      });
+    } catch (error) {
+      if (seq !== openSeq) {
+        return;
+      }
+      const message =
+        error instanceof Error ? error.message : 'Failed to open page';
+      set({ loading: false, saveStatus: 'error', saveError: message });
+      throw error;
+    }
+  },
+
+  flushSave: async () => {
+    await saveQueue.flush();
+  },
+
+  updateTitle: (title) => {
+    const activePage = get().activePage;
+    if (!activePage) {
+      return;
+    }
+    set({
+      activePage: {
+        ...activePage,
+        title,
+      },
+    });
+    useTreeStore.getState().updatePageTitleLocal(activePage.id, title);
+    saveQueue.enqueue({
+      id: activePage.id,
+      title,
+      docJson: activePage.docJson,
+      inkUpserts: [],
+      inkDeletes: [],
+      sketchUpserts: [],
+      sketchDeletes: [],
+      headings: extractHeadings(activePage.docJson),
+    });
+  },
+
+  updateBodyText: (text) => {
+    const activePage = get().activePage;
+    if (!activePage) {
+      return;
+    }
+    const docJson = buildDocJsonFromText(text, activePage.docJson);
+    set({
+      activePage: {
+        ...activePage,
+        docJson,
+      },
+    });
+    saveQueue.enqueue({
+      id: activePage.id,
+      title: activePage.title,
+      docJson,
+      inkUpserts: [],
+      inkDeletes: [],
+      sketchUpserts: [],
+      sketchDeletes: [],
+      headings: extractHeadings(docJson),
+    });
+  },
+
+  createCheckpoint: async (label) => {
+    const activePage = get().activePage;
+    if (!activePage) {
+      return null;
+    }
+    await saveQueue.flush();
+    const versionId = await checkpoint(activePage.id, label ?? null);
+    set({
+      checkpointNotice: label
+        ? `Checkpoint "${label}" saved`
+        : 'Checkpoint saved',
+    });
+    return versionId;
+  },
+
+  dismissCheckpointNotice: () => set({ checkpointNotice: null }),
+
+  clearSaveError: () => set({ saveError: null, saveStatus: 'saved' }),
+
+  zoomIn: () => set((state) => ({ zoom: clampZoom(state.zoom + ZOOM_STEP) })),
+
+  zoomOut: () => set((state) => ({ zoom: clampZoom(state.zoom - ZOOM_STEP) })),
+
+  zoomReset: () => set({ zoom: 1.0 }),
+
+  setZoom: (zoom) => set({ zoom: clampZoom(zoom) }),
+
+  refreshDbStatus: async () => {
+    const dbStatus = await getDbStatus();
+    set({ dbStatus });
+    return dbStatus;
+  },
+
+  restoreBackup: async () => {
+    const dbStatus = await restoreLatestBackup();
+    saveQueue.reset('', 0);
+    set({ dbStatus });
+    await useTreeStore.getState().loadTree();
+    const pages = useTreeStore.getState().getFlatPageOrder();
+    const currentId = get().activePage?.id;
+    const nextId =
+      currentId && pages.some((p) => p.id === currentId)
+        ? currentId
+        : (pages[0]?.id ?? null);
+    await get().openPage(nextId);
+    set({ checkpointNotice: 'Restored latest database backup' });
+  },
+
+  chooseDbFolder: async (path) => {
+    await saveQueue.flush();
+    const dbStatus = await chooseDbFolder(path);
+    saveQueue.reset('', 0);
+    set({ dbStatus });
+    await useTreeStore.getState().loadTree();
+    const pages = useTreeStore.getState().getFlatPageOrder();
+    const currentId = get().activePage?.id;
+    const nextId =
+      currentId && pages.some((p) => p.id === currentId)
+        ? currentId
+        : (pages[0]?.id ?? null);
+    await get().openPage(nextId);
+  },
+
+  reset: () => {
+    openSeq += 1;
+    saveQueue.reset('', 0);
+    set({
+      activePage: null,
+      saveStatus: 'saved',
+      saveError: null,
+      zoom: 1.0,
+      dbStatus: null,
+      checkpointNotice: null,
+      loading: false,
+    });
+  },
+}));
