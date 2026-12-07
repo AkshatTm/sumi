@@ -156,3 +156,11 @@ pub struct PageSnapshot {
     pub ink_words: Vec<InkWordRecord>,
     pub sketches: Vec<SketchRecord>,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TemplateRecord {
+    pub id: String,
+    pub name: String,
+    pub doc_json: String,
+}

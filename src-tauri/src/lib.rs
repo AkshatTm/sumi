@@ -51,6 +51,9 @@ pub fn run() {
             commands::run_backup_now,
             commands::restore_latest_backup,
             commands::choose_db_folder,
+            commands::list_templates,
+            commands::upsert_template,
+            commands::delete_template,
         ])
         .run(tauri::generate_context!())
     {

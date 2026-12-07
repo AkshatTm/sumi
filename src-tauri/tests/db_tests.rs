@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -10,7 +11,7 @@ use serde_json::Value;
 
 use sumi_lib::db::models::{
     DbStatus, HeadingRecord, InkWordRecord, NodeKind, PageData, PageVersionSummary,
-    SavePagePayload, SketchRecord, TreeResponse,
+    SavePagePayload, SketchRecord, TemplateRecord, TreeResponse,
 };
 use sumi_lib::db::time::{format_utc_date, now_unix_ms, parse_utc_date_start_ms, MS_PER_DAY};
 use sumi_lib::db::{resolve_db_path_with, AppState, Database};
@@ -437,7 +438,7 @@ fn save_page_atomic_and_stale_revision_rejection() {
 #[test]
 fn drafts_save_get_and_clear() {
     let temp = TempDirGuard::new("drafts");
-    let db = Database::open(&temp.db_path()).unwrap();
+    let mut db = Database::open(&temp.db_path()).unwrap();
 
     let nb = db.create_notebook("NB".to_owned(), None).unwrap();
     let sec = db.create_section(nb, "SEC".to_owned(), None).unwrap();
@@ -668,7 +669,7 @@ fn backup_14_copy_pruning_backup_if_due_and_restore_latest() {
     let standalone_temp = TempDirGuard::new("restore-standalone");
     let standalone_db_path = standalone_temp.db_path();
     {
-        let db = Database::open(&standalone_db_path).unwrap();
+        let mut db = Database::open(&standalone_db_path).unwrap();
         let nb = db.create_notebook("BackupSource".to_owned(), None).unwrap();
         let sec = db.create_section(nb, "Sec".to_owned(), None).unwrap();
         db.create_page(sec, "Saved".to_owned(), None, None).unwrap();
@@ -848,14 +849,13 @@ fn child_crash_entry() {
     let Ok(db_path_str) = std::env::var("SUMI_CRASH_TEST_DB") else {
         return;
     };
-    let db = Database::open(Path::new(&db_path_str)).unwrap();
+    let mut db = Database::open(Path::new(&db_path_str)).unwrap();
     let nb = db.create_notebook("CrashNB".to_owned(), None).unwrap();
     let sec = db.create_section(nb, "CrashSec".to_owned(), None).unwrap();
     let page_a = db
         .create_page(sec.clone(), "Committed Page A".to_owned(), None, None)
         .unwrap();
 
-    let mut db = db;
     let rev = db
         .save_page(SavePagePayload {
             id: page_a.clone(),
@@ -1031,4 +1031,223 @@ fn serde_camel_case_contract_matches_frontend_types() {
     ] {
         assert!(page_val.get(key).is_some(), "missing {key}");
     }
+
+    let template_val = serde_json::to_value(&TemplateRecord {
+        id: "t1".to_owned(),
+        name: "Custom".to_owned(),
+        doc_json: "{}".to_owned(),
+    })
+    .unwrap();
+    assert!(template_val.get("docJson").is_some());
+}
+
+fn collect_block_ids(node: &Value, ids: &mut Vec<String>) {
+    if let Some(obj) = node.as_object() {
+        if let Some(id) = obj
+            .get("attrs")
+            .and_then(Value::as_object)
+            .and_then(|attrs| attrs.get("id"))
+            .and_then(Value::as_str)
+        {
+            ids.push(id.to_owned());
+        }
+        for value in obj.values() {
+            collect_block_ids(value, ids);
+        }
+    } else if let Some(items) = node.as_array() {
+        for item in items {
+            collect_block_ids(item, ids);
+        }
+    }
+}
+
+#[test]
+fn templates_list_upsert_delete_and_page_instantiation() {
+    let temp = TempDirGuard::new("templates");
+    let mut db = Database::open(&temp.db_path()).unwrap();
+
+    let seeded = db.list_templates().unwrap();
+    let mut seeded_ids: Vec<&str> = seeded.iter().map(|t| t.id.as_str()).collect();
+    seeded_ids.sort_unstable();
+    assert_eq!(
+        seeded_ids,
+        vec!["algorithm", "blank", "rust-concept", "system-design"]
+    );
+    let seeded_names: Vec<&str> = seeded.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(
+        seeded_names,
+        vec!["Algorithm topic", "Blank", "Rust concept", "System design"]
+    );
+
+    assert!(matches!(
+        db.upsert_template(
+            "   ".to_owned(),
+            "Empty ID".to_owned(),
+            r#"{"type":"doc","content":[]}"#.to_owned()
+        ),
+        Err(BackendError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        db.upsert_template(
+            "custom".to_owned(),
+            "   ".to_owned(),
+            r#"{"type":"doc","content":[]}"#.to_owned()
+        ),
+        Err(BackendError::InvalidInput(_))
+    ));
+    assert!(db
+        .upsert_template(
+            "custom".to_owned(),
+            "Bad JSON".to_owned(),
+            "{not-json".to_owned()
+        )
+        .is_err());
+    assert!(matches!(
+        db.upsert_template(
+            "custom".to_owned(),
+            "Not Doc".to_owned(),
+            r#"{"type":"paragraph","content":[]}"#.to_owned()
+        ),
+        Err(BackendError::InvalidInput(_))
+    ));
+
+    let custom_doc_v1 = r#"{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"01J00000000000000000000901","level":3},"content":[{"type":"text","text":"Main "},{"type":"text","text":"Title"}]},{"type":"paragraph","attrs":{"id":"01J00000000000000000000902","level":2},"content":[{"type":"text","text":"Sub section"}]},{"type":"paragraph","attrs":{"id":"01J00000000000000000000903","level":1},"content":[{"type":"text","text":"Body"}]}]}"#.to_owned();
+    let created = db
+        .upsert_template(
+            "custom-notes".to_owned(),
+            "Custom notes".to_owned(),
+            custom_doc_v1,
+        )
+        .unwrap();
+    assert_eq!(created.id, "custom-notes");
+    assert_eq!(created.name, "Custom notes");
+    assert_eq!(db.list_templates().unwrap().len(), 5);
+
+    let custom_doc_v2 = r#"{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"01J00000000000000000000911","level":3},"content":[{"type":"text","text":"Updated "},{"type":"text","text":"Heading"}]},{"type":"paragraph","attrs":{"id":"01J00000000000000000000912","level":2},"content":[{"type":"text","text":"Details"}]}]}"#.to_owned();
+    let updated = db
+        .upsert_template(
+            "custom-notes".to_owned(),
+            "Custom notes v2".to_owned(),
+            custom_doc_v2,
+        )
+        .unwrap();
+    assert_eq!(updated.name, "Custom notes v2");
+    let listed = db.list_templates().unwrap();
+    assert_eq!(listed.len(), 5);
+    assert!(listed
+        .iter()
+        .any(|t| t.id == "custom-notes" && t.name == "Custom notes v2"));
+
+    let nb = db.create_notebook("Study".to_owned(), None).unwrap();
+    let sec = db.create_section(nb, "Topics".to_owned(), None).unwrap();
+
+    let p1 = db
+        .create_page(
+            sec.clone(),
+            "Algo 1".to_owned(),
+            Some("algorithm".to_owned()),
+            None,
+        )
+        .unwrap();
+    let p2 = db
+        .create_page(
+            sec.clone(),
+            "Algo 2".to_owned(),
+            Some("algorithm".to_owned()),
+            None,
+        )
+        .unwrap();
+    let p3 = db
+        .create_page(
+            sec,
+            "Custom Page".to_owned(),
+            Some("custom-notes".to_owned()),
+            None,
+        )
+        .unwrap();
+
+    let algo_tpl_doc: Value = serde_json::from_str(
+        &seeded
+            .iter()
+            .find(|t| t.id == "algorithm")
+            .unwrap()
+            .doc_json,
+    )
+    .unwrap();
+    let mut tpl_ids = Vec::new();
+    collect_block_ids(&algo_tpl_doc, &mut tpl_ids);
+
+    let p1_doc: Value = serde_json::from_str(&db.get_page(p1.clone()).unwrap().doc_json).unwrap();
+    let p2_doc: Value = serde_json::from_str(&db.get_page(p2.clone()).unwrap().doc_json).unwrap();
+    assert_valid_tiptap_node(&p1_doc);
+    assert_valid_tiptap_node(&p2_doc);
+
+    let mut p1_ids = Vec::new();
+    let mut p2_ids = Vec::new();
+    collect_block_ids(&p1_doc, &mut p1_ids);
+    collect_block_ids(&p2_doc, &mut p2_ids);
+
+    assert_eq!(p1_ids.len(), tpl_ids.len());
+    assert_eq!(p2_ids.len(), tpl_ids.len());
+    let tpl_set: HashSet<&str> = tpl_ids.iter().map(String::as_str).collect();
+    let p1_set: HashSet<&str> = p1_ids.iter().map(String::as_str).collect();
+    let p2_set: HashSet<&str> = p2_ids.iter().map(String::as_str).collect();
+    assert_eq!(p1_set.len(), p1_ids.len());
+    assert_eq!(p2_set.len(), p2_ids.len());
+    assert!(p1_set.is_disjoint(&tpl_set));
+    assert!(p2_set.is_disjoint(&tpl_set));
+    assert!(p1_set.is_disjoint(&p2_set));
+    for id in p1_ids.iter().chain(p2_ids.iter()) {
+        assert!(ulid::Ulid::from_string(id).is_ok(), "invalid ulid {id}");
+    }
+
+    let fetch_headings = |page_id: &str| -> Vec<HeadingRecord> {
+        let mut stmt = db
+            .conn()
+            .prepare(
+                "SELECT block_id, level, text, position
+                 FROM headings
+                 WHERE page_id = ?1
+                 ORDER BY position ASC",
+            )
+            .unwrap();
+        stmt.query_map([page_id], |row| {
+            Ok(HeadingRecord {
+                block_id: row.get(0)?,
+                level: row.get(1)?,
+                text: row.get(2)?,
+                position: row.get(3)?,
+            })
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+    };
+
+    let p1_headings = fetch_headings(&p1);
+    assert_eq!(p1_headings.len(), 2);
+    assert_eq!(p1_headings[0].level, 2);
+    assert_eq!(p1_headings[0].text.as_deref(), Some("Intuition"));
+    assert_eq!(p1_headings[0].position, 0);
+    assert_eq!(p1_headings[1].level, 2);
+    assert_eq!(p1_headings[1].text.as_deref(), Some("Implementation"));
+    assert_eq!(p1_headings[1].position, 1);
+    assert!(p1_set.contains(p1_headings[0].block_id.as_str()));
+    assert!(p1_set.contains(p1_headings[1].block_id.as_str()));
+
+    let p3_headings = fetch_headings(&p3);
+    assert_eq!(p3_headings.len(), 2);
+    assert_eq!(p3_headings[0].level, 1);
+    assert_eq!(p3_headings[0].text.as_deref(), Some("Updated Heading"));
+    assert_eq!(p3_headings[0].position, 0);
+    assert_eq!(p3_headings[1].level, 2);
+    assert_eq!(p3_headings[1].text.as_deref(), Some("Details"));
+    assert_eq!(p3_headings[1].position, 1);
+
+    db.delete_template("custom-notes".to_owned()).unwrap();
+    assert_eq!(db.list_templates().unwrap().len(), 4);
+    assert!(matches!(
+        db.delete_template("custom-notes".to_owned()),
+        Err(BackendError::NotFound(_))
+    ));
 }
