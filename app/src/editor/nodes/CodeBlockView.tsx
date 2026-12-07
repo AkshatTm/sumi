@@ -19,6 +19,7 @@ import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { TextSelection } from '@tiptap/pm/state';
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
+import { AnchoredSketchLayer } from '../../draw/AnchoredSketchLayer';
 import {
   CODE_LANG_LABELS,
   normalizeCodeLanguage,
@@ -195,6 +196,7 @@ export function CodeBlockView({
   const [copied, setCopied] = useState(false);
 
   const blockId = typeof node.attrs.id === 'string' ? node.attrs.id : '';
+  const sketchRev = Number(node.attrs.sketchRev ?? 0);
   const language =
     normalizeCodeLanguage(
       typeof node.attrs.language === 'string' ? node.attrs.language : 'cpp',
@@ -383,7 +385,13 @@ export function CodeBlockView({
         </button>
       </div>
 
-      <div ref={hostRef} data-testid="codeblock-cm-host" />
+      <div
+        ref={hostRef}
+        data-testid="codeblock-cm-host"
+        className="rounded-[8px] overflow-hidden"
+      />
+
+      <AnchoredSketchLayer blockId={blockId} rev={sketchRev} />
 
       {isCollapsible && (
         <div

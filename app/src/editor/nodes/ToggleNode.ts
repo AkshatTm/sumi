@@ -1,4 +1,5 @@
 import { mergeAttributes, Node, ReactNodeViewRenderer } from '@tiptap/react';
+import { createSketchRevAttribute } from './sketchRevAttr';
 import { ToggleView } from './ToggleView';
 
 export const ToggleNode = Node.create({
@@ -37,6 +38,7 @@ export const ToggleNode = Node.create({
               : 'Toggle',
         }),
       },
+      sketchRev: createSketchRevAttribute(),
     };
   },
 

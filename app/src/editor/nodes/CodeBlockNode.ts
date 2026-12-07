@@ -9,6 +9,7 @@ import {
 import type { ComponentType } from 'react';
 import { normalizeCodeLanguage } from '../languageDetect';
 import { CodeBlockView } from './CodeBlockView';
+import { createSketchRevAttribute } from './sketchRevAttr';
 
 class CodeMirrorNodeView extends ReactNodeView<
   HTMLElement,
@@ -87,6 +88,7 @@ export const CodeBlockNode = Node.create({
           'data-collapsed': String(Boolean(attributes.collapsed)),
         }),
       },
+      sketchRev: createSketchRevAttribute(),
     };
   },
 

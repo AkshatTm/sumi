@@ -184,3 +184,10 @@ export type NormalizeLinePayload =
   | {
       kind: 'empty';
     };
+
+export type ShapeKindName = 'Line' | 'Arrow' | 'Rect' | 'Ellipse';
+
+export interface DetectedShapePayload {
+  kind: ShapeKindName;
+  points: number[];
+}

@@ -93,6 +93,8 @@ export interface InputRouterCallbacks {
   onPointerLift?: ((telemetry: PointerTelemetry) => void) | undefined;
   onPenTargetChange?: ((insideWritingStrip: boolean) => void) | undefined;
   onStripKeyDown?: ((event: KeyboardEvent) => boolean) | undefined;
+  onPenModifiers?: ((shiftKey: boolean, altKey: boolean) => void) | undefined;
+  onPanDelta?: ((dx: number, dy: number) => void) | undefined;
 }
 
 interface ParsedChord {
@@ -314,6 +316,9 @@ export class InputRouter {
   private barrelLassoHeld = false;
   private activePointerId: number | null = null;
   private activeStrokeMode: EffectivePenMode | null = null;
+  private panPointerId: number | null = null;
+  private panLastX = 0;
+  private panLastY = 0;
   private hoveringInside = false;
   private lastInputWasPen = false;
   private lastPenTimestamp = 0;
@@ -539,6 +544,42 @@ export class InputRouter {
 
     this.lastInputWasPen = true;
     this.lastPenTimestamp = now;
+    this.callbacks.onPenModifiers?.(event.shiftKey, event.altKey);
+
+    if (
+      (event.buttons & 4) !== 0 &&
+      (event.buttons & 2) === 0 &&
+      (event.buttons & 1) === 0
+    ) {
+      if (event.type === 'pointerdown') {
+        this.panPointerId = event.pointerId;
+        this.panLastX = event.clientX;
+        this.panLastY = event.clientY;
+        return;
+      }
+      if (
+        event.type === 'pointermove' &&
+        this.panPointerId === event.pointerId
+      ) {
+        const dx = this.panLastX - event.clientX;
+        const dy = this.panLastY - event.clientY;
+        this.panLastX = event.clientX;
+        this.panLastY = event.clientY;
+        this.callbacks.onPanDelta?.(dx, dy);
+        return;
+      }
+    }
+    if (
+      this.panPointerId === event.pointerId &&
+      (event.type === 'pointerup' ||
+        event.type === 'pointercancel' ||
+        (event.buttons & 4) === 0)
+    ) {
+      this.panPointerId = null;
+      if (event.type === 'pointerup' || event.type === 'pointercancel') {
+        return;
+      }
+    }
 
     const effectiveMode = classification.effectiveMode as EffectivePenMode;
     const coalesced =
@@ -891,8 +932,8 @@ export class InputRouter {
       if (handled) {
         event.preventDefault();
         event.stopPropagation();
+        return;
       }
-      return;
     }
 
     if (this.callbacks.onStripKeyDown?.(event)) {
@@ -952,6 +993,7 @@ export class InputRouter {
     this.f13Held = false;
     this.barrelLassoHeld = false;
     this.altHeld = false;
+    this.panPointerId = null;
     if (wasHeld) {
       this.callbacks.onLassoHoldChange?.(false);
     }

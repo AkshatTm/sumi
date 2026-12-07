@@ -685,6 +685,21 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
     }, 200);
 
     return () => {
+      if (
+        draftDirtyRef.current &&
+        strokesRef.current.length > 0 &&
+        pageIdRef.current.length > 0
+      ) {
+        draftDirtyRef.current = false;
+        const targetPage = pageIdRef.current;
+        const snapshot = [...strokesRef.current];
+        void encodeStrokes(snapshot).then((bytes) => {
+          if (bytes.length > 0) {
+            return saveDraft(targetPage, bytes);
+          }
+          return undefined;
+        });
+      }
       window.clearInterval(draftInterval);
       clearPauseTimer();
       setActiveStripSurface(null);
@@ -849,14 +864,20 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
                     colorIdx,
                   );
                 }}
+                className="w-6 h-6 rounded-full border p-0 flex items-center justify-center bg-transparent cursor-pointer"
                 style={{
-                  backgroundColor: INK_COLOR_CSS[colorIdx],
-                  opacity: colorIdx === 3 ? 0.5 : 1,
-                  outline: active ? '2px solid var(--accent)' : 'none',
-                  outlineOffset: '1px',
+                  borderColor: active ? 'var(--accent)' : 'transparent',
                 }}
-                className="w-3 h-3 rounded-full border-0 p-0 cursor-pointer"
-              />
+              >
+                <span
+                  aria-hidden="true"
+                  className="w-3 h-3 rounded-full block"
+                  style={{
+                    backgroundColor: INK_COLOR_CSS[colorIdx],
+                    opacity: colorIdx === 3 ? 0.5 : 1,
+                  }}
+                />
+              </button>
             );
           })}
         </fieldset>

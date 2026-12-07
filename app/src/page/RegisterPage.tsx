@@ -1,4 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { FreeDrawOverlay } from '../draw/FreeDrawOverlay';
+import { ParagraphAnchoredOverlays } from '../draw/ParagraphAnchoredOverlays';
+import {
+  eraseSketchAtPoint,
+  registerSketchContextProviders,
+} from '../draw/sketchActions';
 import {
   deleteInkWordsByIds,
   selectInkWordsByIds,
@@ -6,6 +12,7 @@ import {
 import { SumiEditor } from '../editor/SumiEditor';
 import {
   type StripSurfaceHandler,
+  setActivePagePanHandler,
   setActivePageSurface,
 } from '../input/stripSurfaceBridge';
 import { useEditorUiStore } from '../stores/editorUiStore';
@@ -233,6 +240,7 @@ export function RegisterPage() {
   const chordState = useEditorUiStore((state) => state.chordState);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const lassoSvgRef = useRef<SVGSVGElement | null>(null);
   const lassoPolygonRef = useRef<SVGPolygonElement | null>(null);
   const pageHoverDotRef = useRef<HTMLDivElement | null>(null);
@@ -251,12 +259,29 @@ export function RegisterPage() {
   }, [activePage, notebooks]);
 
   const ruleSpacing = activeNotebook?.ruleSpacing ?? 28;
+  const ruleSpacingRef = useRef(ruleSpacing);
+  ruleSpacingRef.current = ruleSpacing;
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
   const formattedDate = useMemo(
     () => (activePage ? formatPageDate(activePage.createdAt) : ''),
     [activePage],
   );
 
   useEffect(() => {
+    registerSketchContextProviders(
+      () => useEditorUiStore.getState().activeEditor,
+      () => ruleSpacingRef.current,
+    );
+    setActivePagePanHandler((dx, dy) => {
+      const vp = viewportRef.current;
+      if (!vp) {
+        return;
+      }
+      vp.scrollLeft += dx;
+      vp.scrollTop += dy;
+    });
+
     const eraseAtPoint = (clientX: number, clientY: number) => {
       const root = viewportRef.current;
       const editor = useEditorUiStore.getState().activeEditor;
@@ -272,6 +297,7 @@ export function RegisterPage() {
         }
         deleteInkWordsByIds(editor, hits);
       }
+      void eraseSketchAtPoint(editor, clientX, clientY, zoomRef.current);
     };
 
     const updateLassoVisual = () => {
@@ -373,6 +399,7 @@ export function RegisterPage() {
     setActivePageSurface(handler);
     return () => {
       setActivePageSurface(null);
+      setActivePagePanHandler(null);
     };
   }, []);
 
@@ -514,145 +541,165 @@ export function RegisterPage() {
         </div>
       )}
 
-      <div
-        ref={viewportRef}
-        data-testid="register-scroll-viewport"
-        style={{ touchAction: 'auto' }}
-        className="relative flex-1 min-h-0 overflow-auto py-6 px-6 flex justify-center items-start"
-      >
-        <svg
-          ref={lassoSvgRef}
-          data-testid="page-lasso-overlay"
-          aria-hidden="true"
-          style={{ display: 'none' }}
-          className="pointer-events-none fixed-overlay absolute inset-0 z-30 w-full h-full"
-        >
-          <polygon
-            ref={lassoPolygonRef}
-            data-testid="page-lasso-polygon"
-            points=""
-            fill="var(--selection)"
-            stroke="var(--accent)"
-            strokeWidth="1"
-            strokeDasharray="4 3"
-          />
-        </svg>
-
+      <div className="relative flex-1 min-h-0 flex flex-col">
         <div
-          ref={pageHoverDotRef}
-          data-testid="page-hover-dot"
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 left-0 z-30 w-[6px] h-[6px] rounded-full opacity-0"
-          style={{
-            backgroundColor: 'var(--mode-erase)',
-            willChange: 'transform',
-          }}
-        />
-
-        {activePage === null ? (
-          <div
-            data-testid="empty-page-state"
-            className="mt-24 text-[14px] text-[var(--text-muted)] text-center"
+          ref={viewportRef}
+          data-testid="register-scroll-viewport"
+          style={{ touchAction: 'auto' }}
+          className="relative flex-1 min-h-0 overflow-auto py-6 px-6 flex justify-center items-start"
+        >
+          <svg
+            ref={lassoSvgRef}
+            data-testid="page-lasso-overlay"
+            aria-hidden="true"
+            style={{ display: 'none' }}
+            className="pointer-events-none fixed-overlay absolute inset-0 z-30 w-full h-full"
           >
-            Press Ctrl+N for a new page, or Ctrl+Shift+N for a template.
-          </div>
-        ) : (
-          <article
-            data-testid="register-page-sheet"
-            data-zoom={zoom.toFixed(2)}
-            data-rule-spacing={String(ruleSpacing)}
-            style={
-              {
-                width: '760px',
-                transform: zoom === 1 ? undefined : `scale(${zoom})`,
-                transformOrigin: 'top center',
-                '--rule-spacing': `${ruleSpacing}px`,
-              } as React.CSSProperties
-            }
-            className="relative shrink-0 bg-[var(--bg-page)] border border-[var(--line)] pl-[56px] pr-[32px] pt-6 pb-10"
-          >
-            <div
-              data-testid="register-margin-line"
-              aria-hidden="true"
-              className="pointer-events-none absolute top-0 bottom-0 left-[40px] w-px bg-[var(--margin)]"
+            <polygon
+              ref={lassoPolygonRef}
+              data-testid="page-lasso-polygon"
+              points=""
+              fill="var(--selection)"
+              stroke="var(--accent)"
+              strokeWidth="1"
+              strokeDasharray="4 3"
             />
+          </svg>
 
-            <header className="border-b border-[var(--line)] pb-3 flex items-baseline justify-between gap-4">
-              <input
-                type="text"
-                data-testid="page-title-input"
-                aria-label="Page title"
-                value={activePage.title}
-                onChange={(event) => updateTitle(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    useEditorUiStore
-                      .getState()
-                      .activeEditor?.commands.focus('start');
-                  }
-                }}
-                placeholder="Untitled"
-                className="flex-1 min-w-0 bg-transparent border-0 p-0 text-[30px] leading-[1.2] font-semibold text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none"
-              />
+          <div
+            ref={pageHoverDotRef}
+            data-testid="page-hover-dot"
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 left-0 z-30 w-[6px] h-[6px] rounded-full opacity-0"
+            style={{
+              backgroundColor: 'var(--mode-erase)',
+              willChange: 'transform',
+            }}
+          />
 
-              <div className="flex items-center gap-3 shrink-0 text-[12px] text-[var(--text-muted)]">
-                <span data-testid="page-date">{formattedDate}</span>
-
-                {activeNotebook !== null && (
-                  <label className="flex items-center gap-1.5">
-                    <span className="text-[var(--text-faint)]">Rule</span>
-                    <select
-                      data-testid="rule-spacing-select"
-                      aria-label="Notebook rule spacing"
-                      value={ruleSpacing}
-                      onChange={(event) => {
-                        const next = Number(event.target.value);
-                        if (Number.isFinite(next)) {
-                          void setNotebookRuleSpacing(activeNotebook.id, next);
-                        }
-                      }}
-                      className="px-1.5 py-0.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text-muted)]"
-                    >
-                      {RULE_SPACING_OPTIONS.map((spacing) => (
-                        <option key={spacing} value={spacing}>
-                          {spacing} px
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-
-                <button
-                  type="button"
-                  data-testid="zoom-indicator"
-                  onClick={zoomReset}
-                  title="Reset zoom (Ctrl+0)"
-                  style={{ fontFamily: 'var(--font-code)' }}
-                  className="px-1.5 py-0.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text)]"
-                >
-                  {Math.round(zoom * 100)}%
-                </button>
-              </div>
-            </header>
-
+          {activePage === null ? (
             <div
-              data-testid="register-ruled-body"
-              style={{
-                backgroundImage:
-                  'repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--rule-spacing) - 1px), var(--rule) calc(var(--rule-spacing) - 1px), var(--rule) var(--rule-spacing))',
-              }}
-              className="w-full"
+              data-testid="empty-page-state"
+              className="mt-24 text-[14px] text-[var(--text-muted)] text-center"
             >
-              <SumiEditor
-                key={activePage.id}
-                pageId={activePage.id}
-                docJson={activePage.docJson}
-                onDocChange={updateDocJson}
-                onEditorReady={setActiveEditor}
-              />
+              Press Ctrl+N for a new page, or Ctrl+Shift+N for a template.
             </div>
-          </article>
+          ) : (
+            <article
+              data-testid="register-page-sheet"
+              data-zoom={zoom.toFixed(2)}
+              data-rule-spacing={String(ruleSpacing)}
+              style={
+                {
+                  width: '760px',
+                  transform: zoom === 1 ? undefined : `scale(${zoom})`,
+                  transformOrigin: 'top center',
+                  '--rule-spacing': `${ruleSpacing}px`,
+                } as React.CSSProperties
+              }
+              className="relative shrink-0 bg-[var(--bg-page)] border border-[var(--line)] pl-[56px] pr-[32px] pt-6 pb-10"
+            >
+              <div
+                data-testid="register-margin-line"
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 bottom-0 left-[40px] w-px bg-[var(--margin)]"
+              />
+
+              <header className="border-b border-[var(--line)] pb-3 flex items-baseline justify-between gap-4">
+                <input
+                  type="text"
+                  data-testid="page-title-input"
+                  aria-label="Page title"
+                  value={activePage.title}
+                  onChange={(event) => updateTitle(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      event.currentTarget.blur();
+                      useEditorUiStore
+                        .getState()
+                        .activeEditor?.commands.focus('start');
+                    }
+                  }}
+                  placeholder="Untitled"
+                  className="flex-1 min-w-0 bg-transparent border-0 p-0 text-[30px] leading-[1.2] font-semibold text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none"
+                />
+
+                <div className="flex items-center gap-3 shrink-0 text-[12px] text-[var(--text-muted)]">
+                  <span data-testid="page-date">{formattedDate}</span>
+
+                  {activeNotebook !== null && (
+                    <label className="flex items-center gap-1.5">
+                      <span className="text-[var(--text-faint)]">Rule</span>
+                      <select
+                        data-testid="rule-spacing-select"
+                        aria-label="Notebook rule spacing"
+                        value={ruleSpacing}
+                        onChange={(event) => {
+                          const next = Number(event.target.value);
+                          if (Number.isFinite(next)) {
+                            void setNotebookRuleSpacing(
+                              activeNotebook.id,
+                              next,
+                            );
+                          }
+                        }}
+                        className="px-1.5 py-0.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text-muted)]"
+                      >
+                        {RULE_SPACING_OPTIONS.map((spacing) => (
+                          <option key={spacing} value={spacing}>
+                            {spacing} px
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
+                  <button
+                    type="button"
+                    data-testid="zoom-indicator"
+                    onClick={zoomReset}
+                    title="Reset zoom (Ctrl+0)"
+                    style={{ fontFamily: 'var(--font-code)' }}
+                    className="px-1.5 py-0.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text)]"
+                  >
+                    {Math.round(zoom * 100)}%
+                  </button>
+                </div>
+              </header>
+
+              <div
+                ref={bodyRef}
+                data-testid="register-ruled-body"
+                style={{
+                  backgroundImage:
+                    'repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--rule-spacing) - 1px), var(--rule) calc(var(--rule-spacing) - 1px), var(--rule) var(--rule-spacing))',
+                }}
+                className="relative w-full"
+              >
+                <SumiEditor
+                  key={activePage.id}
+                  pageId={activePage.id}
+                  docJson={activePage.docJson}
+                  onDocChange={updateDocJson}
+                  onEditorReady={setActiveEditor}
+                />
+                <ParagraphAnchoredOverlays
+                  docJson={activePage.docJson}
+                  zoom={zoom}
+                  bodyRef={bodyRef}
+                />
+              </div>
+            </article>
+          )}
+        </div>
+
+        {activePage !== null && mode === 'draw' && (
+          <FreeDrawOverlay
+            pageId={activePage.id}
+            ruleSpacing={ruleSpacing}
+            zoom={zoom}
+          />
         )}
       </div>
 

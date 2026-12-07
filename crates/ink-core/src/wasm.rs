@@ -5,9 +5,10 @@ use wasm_bindgen::prelude::*;
 use crate::codec::{decode_strokes, encode_strokes};
 use crate::gesture::{hit_test, lasso_select};
 use crate::normalize::{build_ink_word, join_words, normalize_line_with_breaks, split_word};
+use crate::shape::detect_shape;
 use crate::tessellate::{outline_path, tessellate};
 use crate::types::{
-    Calibration, CommitResult, InkCoreError, InkWord, LayoutParams, Point, Rect, Stroke,
+    Calibration, CommitResult, InkCoreError, InkWord, LayoutParams, Point, Rect, ShapeKind, Stroke,
 };
 
 #[wasm_bindgen]
@@ -63,6 +64,12 @@ enum EncodedWordInput {
         #[serde(default, alias = "rawStrokesBytes")]
         raw_strokes: Vec<u8>,
     },
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct DetectedShapePayload {
+    kind: ShapeKind,
+    points: Vec<f32>,
 }
 
 fn to_js_error(err: InkCoreError) -> JsValue {
@@ -278,6 +285,36 @@ fn split_encoded_word_inner(encoded: &[u8], width: f32) -> Result<String, InkCor
     serde_json::to_string(&payloads).map_err(|e| InkCoreError::InvalidJson(e.to_string()))
 }
 
+pub fn detect_shape_json_inner(points: &[f32], hold_ms: f32) -> Result<String, InkCoreError> {
+    if !points.len().is_multiple_of(3) {
+        return Err(InkCoreError::InvalidBuffer(
+            "points length must be a multiple of 3",
+        ));
+    }
+    let (triples, _) = points.as_chunks::<3>();
+    let stroke = Stroke {
+        points: triples
+            .iter()
+            .map(|triple| Point {
+                x: triple[0],
+                y: triple[1],
+                t: triple[2],
+            })
+            .collect(),
+    };
+    let Some((kind, ideal)) = detect_shape(&stroke, hold_ms) else {
+        return Ok("null".to_string());
+    };
+    let mut flat = Vec::with_capacity(ideal.points.len() * 3);
+    for p in &ideal.points {
+        flat.push(p.x);
+        flat.push(p.y);
+        flat.push(p.t);
+    }
+    let payload = DetectedShapePayload { kind, points: flat };
+    serde_json::to_string(&payload).map_err(|e| InkCoreError::InvalidJson(e.to_string()))
+}
+
 #[wasm_bindgen]
 pub fn tessellate_flat(
     points: &[f32],
@@ -365,6 +402,11 @@ pub fn join_encoded_words_wasm(
 #[wasm_bindgen]
 pub fn split_encoded_word_wasm(encoded: &[u8], width: f32) -> Result<String, JsValue> {
     split_encoded_word_inner(encoded, width).map_err(to_js_error)
+}
+
+#[wasm_bindgen]
+pub fn detect_shape_wasm(points: &[f32], hold_ms: f32) -> Result<String, JsValue> {
+    detect_shape_json_inner(points, hold_ms).map_err(to_js_error)
 }
 
 #[cfg(test)]
@@ -469,5 +511,21 @@ mod tests {
         )
         .unwrap();
         assert_eq!(lasso, vec![2, 3]);
+
+        assert!(matches!(
+            detect_shape_json_inner(&[1.0, 2.0], 500.0),
+            Err(InkCoreError::InvalidBuffer(_))
+        ));
+        assert_eq!(
+            detect_shape_json_inner(&[0.0, 0.0, 0.0, 50.0, 0.0, 10.0, 100.0, 0.0, 20.0], 300.0)
+                .unwrap(),
+            "null"
+        );
+        let line_json =
+            detect_shape_json_inner(&[0.0, 0.0, 0.0, 50.0, 0.0, 10.0, 100.0, 0.0, 20.0], 450.0)
+                .unwrap();
+        let line_val: serde_json::Value = serde_json::from_str(&line_json).unwrap();
+        assert_eq!(line_val["kind"], "Line");
+        assert!(line_val["points"].as_array().unwrap().len() >= 6);
     }
 }

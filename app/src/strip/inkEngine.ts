@@ -1,11 +1,21 @@
 import type {
   CalibrationData,
+  DetectedShapePayload,
   LayoutParamsInput,
   NormalizedWordPayload,
   NormalizeLinePayload,
+  ShapeKindName,
   SizeLevelName,
   WasmDecodedStrokes,
 } from '../ipc/types';
+
+export interface SketchStrokeData {
+  id: string;
+  color: number;
+  width: number;
+  points: number[];
+  svgPath: string;
+}
 
 interface InkCoreWasmModule {
   default?: () => Promise<unknown>;
@@ -27,6 +37,7 @@ interface InkCoreWasmModule {
     calibrationJson: string,
     paramsJson: string,
   ) => string;
+  detect_shape_wasm?: (points: Float32Array, holdMs: number) => string;
   hit_test_flat?: (
     points: Float32Array,
     offsets: Uint32Array,
@@ -54,6 +65,11 @@ export interface InkEngineAdapter {
     calibration: CalibrationData,
     params: LayoutParamsInput,
   ) => Promise<NormalizeLinePayload>;
+  detectShape: (
+    points: Float32Array,
+    holdMs: number,
+  ) => Promise<DetectedShapePayload | null>;
+  outlineStrokes: (strokes: Float32Array[], width: number) => Promise<string>;
   outlineFromEncoded: (
     encodedBytes: number[],
     width: number,
@@ -1690,6 +1706,799 @@ export async function splitEncodedWord(
   }
 }
 
+const SHAPE_HOLD_THRESHOLD_MS = 400;
+
+interface SimplePt {
+  x: number;
+  y: number;
+}
+
+function dedupeShapePoints(raw: Pt[]): SimplePt[] {
+  if (raw.length === 0) {
+    return [];
+  }
+  const out: SimplePt[] = [];
+  const first = raw[0];
+  if (first) {
+    out.push({ x: first.x, y: first.y });
+  }
+  for (let i = 1; i < raw.length - 1; i += 1) {
+    const curr = raw[i];
+    const prev = out[out.length - 1];
+    if (!curr || !prev) {
+      continue;
+    }
+    if (Math.hypot(curr.x - prev.x, curr.y - prev.y) >= 0.5) {
+      out.push({ x: curr.x, y: curr.y });
+    }
+  }
+  const last = raw[raw.length - 1];
+  const tail = out[out.length - 1];
+  if (last && (!tail || Math.hypot(last.x - tail.x, last.y - tail.y) >= 0.25)) {
+    out.push({ x: last.x, y: last.y });
+  }
+  return out;
+}
+
+function polylineLength(pts: ReadonlyArray<SimplePt>): number {
+  let len = 0;
+  for (let i = 1; i < pts.length; i += 1) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    if (a && b) {
+      len += Math.hypot(b.x - a.x, b.y - a.y);
+    }
+  }
+  return len;
+}
+
+function resamplePolylineToTriplets(
+  vertices: ReadonlyArray<SimplePt>,
+  stepPx = 4,
+): number[] {
+  const out: number[] = [];
+  if (vertices.length === 0) {
+    return out;
+  }
+  const first = vertices[0];
+  if (!first) {
+    return out;
+  }
+  out.push(first.x, first.y, 0);
+  for (let i = 1; i < vertices.length; i += 1) {
+    const a = vertices[i - 1];
+    const b = vertices[i];
+    if (!a || !b) {
+      continue;
+    }
+    const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+    const steps = Math.max(1, Math.round(segLen / stepPx));
+    for (let s = 1; s <= steps; s += 1) {
+      const u = s / steps;
+      out.push(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, 0);
+    }
+  }
+  return out;
+}
+
+function douglasPeucker(
+  pts: ReadonlyArray<SimplePt>,
+  epsilon: number,
+): SimplePt[] {
+  if (pts.length <= 2) {
+    return [...pts];
+  }
+  const start = pts[0];
+  const end = pts[pts.length - 1];
+  if (!start || !end) {
+    return [...pts];
+  }
+  let maxDistSq = -1;
+  let splitIdx = 0;
+  for (let i = 1; i < pts.length - 1; i += 1) {
+    const pt = pts[i];
+    if (!pt) {
+      continue;
+    }
+    const dSq = distToSegmentSq(pt.x, pt.y, start.x, start.y, end.x, end.y);
+    if (dSq > maxDistSq) {
+      maxDistSq = dSq;
+      splitIdx = i;
+    }
+  }
+  if (maxDistSq > epsilon * epsilon && splitIdx > 0) {
+    const left = douglasPeucker(pts.slice(0, splitIdx + 1), epsilon);
+    const right = douglasPeucker(pts.slice(splitIdx), epsilon);
+    return [...left.slice(0, -1), ...right];
+  }
+  return [start, end];
+}
+
+function tryDetectArrow(
+  pts: ReadonlyArray<SimplePt>,
+  perimeter: number,
+): DetectedShapePayload | null {
+  if (pts.length < 4) {
+    return null;
+  }
+  const start = pts[0];
+  if (!start) {
+    return null;
+  }
+  let tipIdx = 0;
+  let maxDist = 0;
+  for (let i = 1; i < pts.length; i += 1) {
+    const p = pts[i];
+    if (!p) {
+      continue;
+    }
+    const d = Math.hypot(p.x - start.x, p.y - start.y);
+    if (d > maxDist) {
+      maxDist = d;
+      tipIdx = i;
+    }
+  }
+  if (tipIdx <= 0 || tipIdx >= pts.length - 1 || maxDist < 18) {
+    return null;
+  }
+  const tip = pts[tipIdx];
+  if (!tip) {
+    return null;
+  }
+  const shaft = pts.slice(0, tipIdx + 1);
+  let maxShaftDevSq = 0;
+  for (const p of shaft) {
+    const dSq = distToSegmentSq(p.x, p.y, start.x, start.y, tip.x, tip.y);
+    if (dSq > maxShaftDevSq) {
+      maxShaftDevSq = dSq;
+    }
+  }
+  if (Math.sqrt(maxShaftDevSq) > Math.max(4, maxDist * 0.1)) {
+    return null;
+  }
+
+  const tail = pts.slice(tipIdx);
+  const tailLen = polylineLength(tail);
+  if (tailLen < 10 || tailLen > perimeter * 0.7) {
+    return null;
+  }
+
+  const ux = (tip.x - start.x) / maxDist;
+  const uy = (tip.y - start.y) / maxDist;
+  const px = -uy;
+  const py = ux;
+
+  let bestPosDist = 0;
+  let bestPosAngle = 0;
+  let bestNegDist = 0;
+  let bestNegAngle = 0;
+
+  for (let i = 1; i < tail.length; i += 1) {
+    const pt = tail[i];
+    if (!pt) {
+      continue;
+    }
+    const vx = pt.x - tip.x;
+    const vy = pt.y - tip.y;
+    const back = -(vx * ux + vy * uy);
+    const lat = vx * px + vy * py;
+    const dist = Math.hypot(vx, vy);
+    if (back <= 2 || dist < 6) {
+      continue;
+    }
+    const angleDeg = (Math.atan2(Math.abs(lat), back) * 180) / Math.PI;
+    if (lat > 2 && dist > bestPosDist) {
+      bestPosDist = dist;
+      bestPosAngle = angleDeg;
+    } else if (lat < -2 && dist > bestNegDist) {
+      bestNegDist = dist;
+      bestNegAngle = angleDeg;
+    }
+  }
+
+  if (
+    bestPosDist < 6 ||
+    bestNegDist < 6 ||
+    bestPosDist > maxDist * 0.55 ||
+    bestNegDist > maxDist * 0.55
+  ) {
+    return null;
+  }
+  if (
+    bestPosAngle < 16 ||
+    bestPosAngle > 68 ||
+    bestNegAngle < 16 ||
+    bestNegAngle > 68
+  ) {
+    return null;
+  }
+
+  const wingLen = Math.max(10, Math.min(24, (bestPosDist + bestNegDist) * 0.5));
+  const rad = (30 * Math.PI) / 180;
+  const backStep = wingLen * Math.cos(rad);
+  const sideStep = wingLen * Math.sin(rad);
+  const w1: SimplePt = {
+    x: tip.x - ux * backStep + px * sideStep,
+    y: tip.y - uy * backStep + py * sideStep,
+  };
+  const w2: SimplePt = {
+    x: tip.x - ux * backStep - px * sideStep,
+    y: tip.y - uy * backStep - py * sideStep,
+  };
+
+  return {
+    kind: 'Arrow',
+    points: resamplePolylineToTriplets([start, tip, w1, tip, w2]),
+  };
+}
+
+function tryDetectLine(
+  pts: ReadonlyArray<SimplePt>,
+  perimeter: number,
+): DetectedShapePayload | null {
+  if (pts.length < 2) {
+    return null;
+  }
+  const first = pts[0];
+  const last = pts[pts.length - 1];
+  if (!first || !last) {
+    return null;
+  }
+  const chordLen = Math.hypot(last.x - first.x, last.y - first.y);
+  if (chordLen < 14 || chordLen < perimeter * 0.85) {
+    return null;
+  }
+  let maxDevSq = 0;
+  for (const pt of pts) {
+    const dSq = distToSegmentSq(pt.x, pt.y, first.x, first.y, last.x, last.y);
+    if (dSq > maxDevSq) {
+      maxDevSq = dSq;
+    }
+  }
+  if (Math.sqrt(maxDevSq) >= chordLen * 0.06) {
+    return null;
+  }
+  return {
+    kind: 'Line',
+    points: resamplePolylineToTriplets([first, last]),
+  };
+}
+
+function tryDetectRect(
+  pts: ReadonlyArray<SimplePt>,
+  perimeter: number,
+  bboxW: number,
+  bboxH: number,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number,
+): DetectedShapePayload | null {
+  if (pts.length < 4 || bboxW < 10 || bboxH < 10) {
+    return null;
+  }
+  const ringBase = pts.slice(0, -1);
+  if (ringBase.length < 4) {
+    return null;
+  }
+  const cx = (minX + maxX) * 0.5;
+  const cy = (minY + maxY) * 0.5;
+  let farIdx = 0;
+  let farDist = -1;
+  for (let i = 0; i < ringBase.length; i += 1) {
+    const p = ringBase[i];
+    if (!p) {
+      continue;
+    }
+    const d = Math.hypot(p.x - cx, p.y - cy);
+    if (d > farDist) {
+      farDist = d;
+      farIdx = i;
+    }
+  }
+  const rotated: SimplePt[] = [];
+  for (let i = 0; i < ringBase.length; i += 1) {
+    const item = ringBase[(farIdx + i) % ringBase.length];
+    if (item) {
+      rotated.push(item);
+    }
+  }
+  if (rotated[0]) {
+    rotated.push(rotated[0]);
+  }
+
+  let corners: SimplePt[] | null = null;
+  for (const factor of [0.03, 0.045, 0.06, 0.075]) {
+    const simplified = douglasPeucker(rotated, perimeter * factor);
+    if (simplified.length === 5) {
+      corners = simplified.slice(0, 4);
+      break;
+    }
+  }
+  if (corners?.length !== 4) {
+    return null;
+  }
+
+  const minSide = perimeter * 0.08;
+  for (let i = 0; i < 4; i += 1) {
+    const prev = corners[(i + 3) % 4];
+    const curr = corners[i];
+    const next = corners[(i + 1) % 4];
+    if (!prev || !curr || !next) {
+      return null;
+    }
+    const ax = prev.x - curr.x;
+    const ay = prev.y - curr.y;
+    const bx = next.x - curr.x;
+    const by = next.y - curr.y;
+    const lenA = Math.hypot(ax, ay);
+    const lenB = Math.hypot(bx, by);
+    if (lenA < minSide || lenB < minSide || lenA < 6 || lenB < 6) {
+      return null;
+    }
+    const cosAngle = Math.max(
+      -1,
+      Math.min(1, (ax * bx + ay * by) / (lenA * lenB)),
+    );
+    const angleDeg = (Math.acos(cosAngle) * 180) / Math.PI;
+    if (angleDeg < 70 || angleDeg > 110) {
+      return null;
+    }
+  }
+
+  let maxEdgeDevSq = 0;
+  for (const pt of pts) {
+    let bestSq = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < 4; i += 1) {
+      const a = corners[i];
+      const b = corners[(i + 1) % 4];
+      if (!a || !b) {
+        continue;
+      }
+      const dSq = distToSegmentSq(pt.x, pt.y, a.x, a.y, b.x, b.y);
+      if (dSq < bestSq) {
+        bestSq = dSq;
+      }
+    }
+    if (bestSq > maxEdgeDevSq) {
+      maxEdgeDevSq = bestSq;
+    }
+  }
+  if (Math.sqrt(maxEdgeDevSq) > Math.max(6, Math.min(bboxW, bboxH) * 0.14)) {
+    return null;
+  }
+
+  const c0 = corners[0];
+  const c1 = corners[1];
+  const c2 = corners[2];
+  const c3 = corners[3];
+  if (!c0 || !c1 || !c2 || !c3) {
+    return null;
+  }
+  const edge0Angle = (Math.atan2(c1.y - c0.y, c1.x - c0.x) * 180) / Math.PI;
+  const mod90 = Math.abs(((edge0Angle % 90) + 90) % 90);
+  const axisAligned = mod90 <= 18 || mod90 >= 72;
+
+  const idealCorners: SimplePt[] = axisAligned
+    ? [
+        { x: minX, y: minY },
+        { x: maxX, y: minY },
+        { x: maxX, y: maxY },
+        { x: minX, y: maxY },
+        { x: minX, y: minY },
+      ]
+    : [c0, c1, c2, c3, c0];
+
+  return {
+    kind: 'Rect',
+    points: resamplePolylineToTriplets(idealCorners),
+  };
+}
+
+function tryDetectEllipse(
+  pts: ReadonlyArray<SimplePt>,
+): DetectedShapePayload | null {
+  if (pts.length < 6) {
+    return null;
+  }
+  let totalLen = 0;
+  const cumLen: number[] = [0];
+  for (let i = 1; i < pts.length; i += 1) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    if (a && b) {
+      totalLen += Math.hypot(b.x - a.x, b.y - a.y);
+    }
+    cumLen.push(totalLen);
+  }
+  if (totalLen < 24) {
+    return null;
+  }
+
+  const sampleCount = 64;
+  const uniform: SimplePt[] = [];
+  let cursor = 0;
+  for (let s = 0; s < sampleCount; s += 1) {
+    const target = (s / sampleCount) * totalLen;
+    while (cursor + 1 < cumLen.length && (cumLen[cursor + 1] ?? 0) < target) {
+      cursor += 1;
+    }
+    const a = pts[cursor];
+    const b = pts[Math.min(pts.length - 1, cursor + 1)];
+    if (!a || !b) {
+      continue;
+    }
+    const lenA = cumLen[cursor] ?? 0;
+    const lenB = cumLen[cursor + 1] ?? lenA;
+    const span = Math.max(1e-6, lenB - lenA);
+    const u = Math.max(0, Math.min(1, (target - lenA) / span));
+    uniform.push({
+      x: a.x + (b.x - a.x) * u,
+      y: a.y + (b.y - a.y) * u,
+    });
+  }
+  if (uniform.length < 8) {
+    return null;
+  }
+
+  let meanX = 0;
+  let meanY = 0;
+  for (const p of uniform) {
+    meanX += p.x;
+    meanY += p.y;
+  }
+  meanX /= uniform.length;
+  meanY /= uniform.length;
+
+  let cxx = 0;
+  let cxy = 0;
+  let cyy = 0;
+  for (const p of uniform) {
+    const dx = p.x - meanX;
+    const dy = p.y - meanY;
+    cxx += dx * dx;
+    cxy += dx * dy;
+    cyy += dy * dy;
+  }
+
+  let theta = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
+  const cosT = Math.cos(theta);
+  const sinT = Math.sin(theta);
+
+  let minU = Number.POSITIVE_INFINITY;
+  let maxU = Number.NEGATIVE_INFINITY;
+  let minV = Number.POSITIVE_INFINITY;
+  let maxV = Number.NEGATIVE_INFINITY;
+  for (const p of pts) {
+    const dx = p.x - meanX;
+    const dy = p.y - meanY;
+    const u = dx * cosT + dy * sinT;
+    const v = -dx * sinT + dy * cosT;
+    if (u < minU) minU = u;
+    if (u > maxU) maxU = u;
+    if (v < minV) minV = v;
+    if (v > maxV) maxV = v;
+  }
+
+  const midU = (minU + maxU) * 0.5;
+  const midV = (minV + maxV) * 0.5;
+  const cx = meanX + midU * cosT - midV * sinT;
+  const cy = meanY + midU * sinT + midV * cosT;
+  let rx = (maxU - minU) * 0.5;
+  let ry = (maxV - minV) * 0.5;
+
+  if (rx < 6 || ry < 6 || Math.min(rx, ry) / Math.max(rx, ry) < 0.2) {
+    return null;
+  }
+
+  const meanR = (rx + ry) * 0.5;
+  let sumResidual = 0;
+  let maxResidual = 0;
+  let octants = 0;
+
+  for (const p of pts) {
+    const dx = p.x - cx;
+    const dy = p.y - cy;
+    const u = dx * cosT + dy * sinT;
+    const v = -dx * sinT + dy * cosT;
+    const d = Math.hypot(u / rx, v / ry);
+    const err = Math.abs(d - 1) * meanR;
+    sumResidual += err;
+    if (err > maxResidual) {
+      maxResidual = err;
+    }
+    const oct = Math.floor(
+      (((Math.atan2(v, u) + Math.PI) / (Math.PI * 2)) * 8) % 8,
+    );
+    octants |= 1 << Math.max(0, Math.min(7, oct));
+  }
+
+  let octCount = 0;
+  for (let b = 0; b < 8; b += 1) {
+    if ((octants & (1 << b)) !== 0) {
+      octCount += 1;
+    }
+  }
+  if (octCount < 6) {
+    return null;
+  }
+
+  const meanResidual = sumResidual / pts.length;
+  if (meanResidual >= meanR * 0.08 || maxResidual >= meanR * 0.24) {
+    return null;
+  }
+
+  if (Math.abs(rx - ry) / Math.max(rx, ry) < 0.12) {
+    rx = meanR;
+    ry = meanR;
+    theta = 0;
+  } else {
+    const deg = (theta * 180) / Math.PI;
+    if (Math.abs(deg) < 15) {
+      theta = 0;
+    }
+  }
+
+  const finalCos = Math.cos(theta);
+  const finalSin = Math.sin(theta);
+  const steps = 48;
+  const out: number[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const a = (i / steps) * Math.PI * 2;
+    const lu = Math.cos(a) * rx;
+    const lv = Math.sin(a) * ry;
+    out.push(
+      cx + lu * finalCos - lv * finalSin,
+      cy + lu * finalSin + lv * finalCos,
+      0,
+    );
+  }
+  return {
+    kind: 'Ellipse',
+    points: out,
+  };
+}
+
+export function detectShapeFallback(
+  points: Float32Array,
+  holdMs: number,
+): DetectedShapePayload | null {
+  if (holdMs < SHAPE_HOLD_THRESHOLD_MS || points.length < 6) {
+    return null;
+  }
+  const raw = extractPoints(points);
+  const deduped = dedupeShapePoints(raw);
+  if (deduped.length < 2) {
+    return null;
+  }
+  const perimeter = polylineLength(deduped);
+  if (perimeter < 12) {
+    return null;
+  }
+
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const p of deduped) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  const bboxW = maxX - minX;
+  const bboxH = maxY - minY;
+  const diag = Math.hypot(bboxW, bboxH);
+  if (diag < 10) {
+    return null;
+  }
+
+  const first = deduped[0];
+  const last = deduped[deduped.length - 1];
+  if (!first || !last) {
+    return null;
+  }
+  const closeDist = Math.hypot(last.x - first.x, last.y - first.y);
+  const isClosed =
+    deduped.length >= 4 &&
+    perimeter >= 24 &&
+    closeDist <= Math.max(12, perimeter * 0.14) &&
+    closeDist < diag * 0.45;
+
+  if (isClosed) {
+    const rect = tryDetectRect(
+      deduped,
+      perimeter,
+      bboxW,
+      bboxH,
+      minX,
+      minY,
+      maxX,
+      maxY,
+    );
+    if (rect) {
+      return rect;
+    }
+    return tryDetectEllipse(deduped);
+  }
+
+  const arrow = tryDetectArrow(deduped, perimeter);
+  if (arrow) {
+    return arrow;
+  }
+  return tryDetectLine(deduped, perimeter);
+}
+
+function isShapeKindName(value: unknown): value is ShapeKindName {
+  return (
+    value === 'Line' ||
+    value === 'Arrow' ||
+    value === 'Rect' ||
+    value === 'Ellipse'
+  );
+}
+
+export async function detectShape(
+  points: Float32Array,
+  holdMs: number,
+): Promise<DetectedShapePayload | null> {
+  if (customAdapter?.detectShape) {
+    return customAdapter.detectShape(points, holdMs);
+  }
+  if (holdMs < SHAPE_HOLD_THRESHOLD_MS || points.length < 6) {
+    return null;
+  }
+  const mod = await ensureWasm();
+  if (mod && typeof mod.detect_shape_wasm === 'function') {
+    try {
+      const raw = mod.detect_shape_wasm(points, holdMs);
+      if (!raw || raw === 'null') {
+        return null;
+      }
+      const parsed = JSON.parse(raw) as Partial<DetectedShapePayload> | null;
+      if (
+        parsed &&
+        isShapeKindName(parsed.kind) &&
+        Array.isArray(parsed.points)
+      ) {
+        return {
+          kind: parsed.kind,
+          points: parsed.points.filter(
+            (n): n is number => typeof n === 'number' && Number.isFinite(n),
+          ),
+        };
+      }
+      return null;
+    } catch {
+      return detectShapeFallback(points, holdMs);
+    }
+  }
+  return detectShapeFallback(points, holdMs);
+}
+
+export async function outlineStrokes(
+  strokes: Float32Array[],
+  width: number,
+): Promise<string> {
+  if (customAdapter?.outlineStrokes) {
+    return customAdapter.outlineStrokes(strokes, width);
+  }
+  await ensureWasm();
+  return outlineStrokesWithLoadedWasm(strokes, width);
+}
+
+interface SerializedSketchStroke {
+  id: string;
+  color: number;
+  width: number;
+  points: number[];
+}
+
+export function encodeSketchStrokes(strokes: SketchStrokeData[]): number[] {
+  const payload: SerializedSketchStroke[] = strokes.map((s) => ({
+    id: s.id,
+    color: s.color,
+    width: s.width,
+    points: s.points,
+  }));
+  const json = JSON.stringify(payload);
+  if (typeof TextEncoder !== 'undefined') {
+    return Array.from(new TextEncoder().encode(json));
+  }
+  const out: number[] = [];
+  for (let i = 0; i < json.length; i += 1) {
+    out.push(json.charCodeAt(i) & 0xff);
+  }
+  return out;
+}
+
+export async function decodeSketchStrokes(
+  bytes: number[],
+): Promise<SketchStrokeData[]> {
+  if (bytes.length === 0) {
+    return [];
+  }
+  let json = '';
+  try {
+    if (typeof TextDecoder !== 'undefined') {
+      json = new TextDecoder().decode(new Uint8Array(bytes));
+    } else {
+      json = String.fromCharCode(...bytes);
+    }
+    const parsed = JSON.parse(json) as unknown;
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    await ensureWasm();
+    const out: SketchStrokeData[] = [];
+    for (const item of parsed) {
+      if (typeof item !== 'object' || item === null) {
+        continue;
+      }
+      const raw = item as Partial<SerializedSketchStroke>;
+      const id = typeof raw.id === 'string' && raw.id.length > 0 ? raw.id : '';
+      if (id.length === 0 || !Array.isArray(raw.points)) {
+        continue;
+      }
+      const color =
+        typeof raw.color === 'number' && Number.isFinite(raw.color)
+          ? raw.color
+          : 0;
+      const width =
+        typeof raw.width === 'number' &&
+        Number.isFinite(raw.width) &&
+        raw.width > 0
+          ? raw.width
+          : 2.2;
+      const points = raw.points.filter(
+        (n): n is number => typeof n === 'number' && Number.isFinite(n),
+      );
+      const svgPath = outlineStrokesWithLoadedWasm(
+        [new Float32Array(points)],
+        width,
+      );
+      out.push({
+        id,
+        color,
+        width,
+        points,
+        svgPath,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function computeStrokesBounds(strokes: readonly SketchStrokeData[]): {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  hasPoints: boolean;
+} {
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  let hasPoints = false;
+  for (const stroke of strokes) {
+    const pts = stroke.points;
+    const count = Math.floor(pts.length / 3);
+    for (let i = 0; i < count; i += 1) {
+      const x = pts[i * 3] ?? 0;
+      const y = pts[i * 3 + 1] ?? 0;
+      hasPoints = true;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  return { minX, minY, maxX, maxY, hasPoints };
+}
+
 export function setInkEngineAdapter(
   adapter: Partial<InkEngineAdapter> | null,
 ): void {
@@ -1719,6 +2528,8 @@ export function getInkEngineTiming(): InkEngineTiming {
 
 export const inkEngine: InkEngineAdapter = {
   normalizeLine,
+  detectShape,
+  outlineStrokes,
   outlineFromEncoded,
   encodeStrokes,
   decodeStrokes,

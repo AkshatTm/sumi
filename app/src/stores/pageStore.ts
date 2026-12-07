@@ -16,13 +16,20 @@ import type {
   HeadingRecord,
   InkWordRecord,
   PageData,
+  SketchRecord,
   TemplateRecord,
 } from '../ipc/types';
-import { outlineFromEncoded, recordOpenBatchTiming } from '../strip/inkEngine';
+import {
+  decodeSketchStrokes,
+  outlineFromEncoded,
+  recordOpenBatchTiming,
+} from '../strip/inkEngine';
 import {
   clampInkColor,
   type InkWordCacheEntry,
+  type SketchCacheEntry,
   toInkWordRecord,
+  toSketchRecord,
   useInkStore,
 } from './inkStore';
 import { SaveQueue, type SaveStatus } from './saveQueue';
@@ -40,6 +47,9 @@ interface JsonNode {
   attrs?: {
     id?: string;
     level?: number;
+    rev?: number;
+    heightLines?: number;
+    sketchRev?: number;
   };
   content?: JsonNode[];
 }
@@ -170,6 +180,99 @@ function collectReferencedInkWordIds(docJson: string): Set<string> {
   return ids;
 }
 
+function collectDocSketchReferences(docJson: string): {
+  sketchNodeIds: Set<string>;
+  blockIds: Set<string>;
+  sketchRevs: Map<string, number>;
+  blockSketchRevs: Map<string, number>;
+} {
+  const sketchNodeIds = new Set<string>();
+  const blockIds = new Set<string>();
+  const sketchRevs = new Map<string, number>();
+  const blockSketchRevs = new Map<string, number>();
+
+  const walk = (node: JsonNode) => {
+    const id = typeof node.attrs?.id === 'string' ? node.attrs.id : '';
+    if (id.length > 0) {
+      if (node.type === 'sketch') {
+        sketchNodeIds.add(id);
+        const rev =
+          typeof node.attrs?.rev === 'number' && Number.isFinite(node.attrs.rev)
+            ? node.attrs.rev
+            : 0;
+        sketchRevs.set(id, rev);
+      } else {
+        blockIds.add(id);
+        const sketchRev =
+          typeof node.attrs?.sketchRev === 'number' &&
+          Number.isFinite(node.attrs.sketchRev)
+            ? node.attrs.sketchRev
+            : 0;
+        blockSketchRevs.set(id, sketchRev);
+      }
+    }
+    if (Array.isArray(node.content)) {
+      for (const child of node.content) {
+        walk(child);
+      }
+    }
+  };
+
+  try {
+    const parsed = JSON.parse(docJson) as JsonNode;
+    walk(parsed);
+  } catch {
+    return { sketchNodeIds, blockIds, sketchRevs, blockSketchRevs };
+  }
+  return { sketchNodeIds, blockIds, sketchRevs, blockSketchRevs };
+}
+
+function collectSketchSyncDelta(
+  docJson: string,
+  pageId: string,
+): { sketchUpserts: SketchRecord[]; sketchDeletes: string[] } {
+  useInkStore.getState().syncSketchesFromDoc(docJson);
+  const inkState = useInkStore.getState();
+  if (
+    inkState.sketchEntries.size === 0 &&
+    inkState.savedSketchIds.size === 0 &&
+    inkState.dirtySketchIds.size === 0
+  ) {
+    return { sketchUpserts: [], sketchDeletes: [] };
+  }
+
+  const { sketchNodeIds, blockIds } = collectDocSketchReferences(docJson);
+  const sketchUpserts: SketchRecord[] = [];
+  const sketchDeletes: string[] = [];
+  const handledIds = new Set<string>();
+
+  for (const entry of inkState.sketchEntries.values()) {
+    handledIds.add(entry.id);
+    const isReferenced =
+      entry.anchorBlock === 'self'
+        ? sketchNodeIds.has(entry.id)
+        : blockIds.has(entry.anchorBlock) && entry.strokes.length > 0;
+    if (isReferenced) {
+      if (
+        inkState.dirtySketchIds.has(entry.id) ||
+        !inkState.savedSketchIds.has(entry.id)
+      ) {
+        sketchUpserts.push(toSketchRecord(entry, pageId));
+      }
+    } else if (inkState.savedSketchIds.has(entry.id)) {
+      sketchDeletes.push(entry.id);
+    }
+  }
+
+  for (const id of inkState.savedSketchIds) {
+    if (!handledIds.has(id)) {
+      sketchDeletes.push(id);
+    }
+  }
+
+  return { sketchUpserts, sketchDeletes };
+}
+
 function collectInkSyncDelta(
   docJson: string,
   pageId: string,
@@ -256,12 +359,22 @@ const saveQueue = new SaveQueue({
     for (const w of payload.inkUpserts) {
       expectedVersions.set(w.id, inkState.wordVersions.get(w.id) ?? 0);
     }
+    const expectedSketchVersions = new Map<string, number>();
+    for (const s of payload.sketchUpserts) {
+      expectedSketchVersions.set(s.id, inkState.sketchVersions.get(s.id) ?? 0);
+    }
     const newRev = await savePage(payload);
     if (useInkStore.getState().pageId === payload.id) {
-      useInkStore.getState().markSaved(
+      const store = useInkStore.getState();
+      store.markSaved(
         payload.inkUpserts.map((w) => w.id),
         payload.inkDeletes,
         expectedVersions,
+      );
+      store.markSketchesSaved(
+        payload.sketchUpserts.map((s) => s.id),
+        payload.sketchDeletes,
+        expectedSketchVersions,
       );
     }
     return newRev;
@@ -332,10 +445,13 @@ export const usePageStore = create<PageState>((set, get) => ({
       }
       const decodeStart = performance.now();
       const strokeWidths = useSettingsStore.getState().strokeWidths;
-      const decodedWords: InkWordCacheEntry[] =
+      const { sketchRevs, blockSketchRevs } = collectDocSketchReferences(
+        page.docJson,
+      );
+      const [decodedWords, decodedSketches] = await Promise.all([
         page.inkWords.length > 0
-          ? await Promise.all(
-              page.inkWords.map(async (record) => {
+          ? Promise.all(
+              page.inkWords.map(async (record): Promise<InkWordCacheEntry> => {
                 const level = clampSizeLevel(record.sizeLevel);
                 const strokeWidth = strokeWidths[level];
                 const svgPath = await outlineFromEncoded(
@@ -357,13 +473,35 @@ export const usePageStore = create<PageState>((set, get) => ({
                 };
               }),
             )
-          : [];
+          : Promise.resolve<InkWordCacheEntry[]>([]),
+        page.sketches.length > 0
+          ? Promise.all(
+              page.sketches.map(async (record): Promise<SketchCacheEntry> => {
+                const strokes = await decodeSketchStrokes(record.strokes);
+                const rev =
+                  record.anchorBlock === 'self'
+                    ? (sketchRevs.get(record.id) ?? 1)
+                    : (blockSketchRevs.get(record.anchorBlock) ?? 1);
+                return {
+                  id: record.id,
+                  pageId: record.pageId,
+                  anchorBlock: record.anchorBlock,
+                  heightLines: record.heightLines,
+                  rev,
+                  strokes,
+                };
+              }),
+            )
+          : Promise.resolve<SketchCacheEntry[]>([]),
+      ]);
       const openDurationMs = performance.now() - decodeStart;
       if (seq !== openSeq) {
         return;
       }
       recordOpenBatchTiming(openDurationMs);
-      useInkStore.getState().loadPageInk(page.id, decodedWords, page.sketches);
+      useInkStore
+        .getState()
+        .loadPageInk(page.id, decodedWords, page.sketches, decodedSketches);
       saveQueue.reset(page.id, page.rev);
       set({
         activePage: page,
@@ -403,14 +541,18 @@ export const usePageStore = create<PageState>((set, get) => ({
       activePage.docJson,
       activePage.id,
     );
+    const { sketchUpserts, sketchDeletes } = collectSketchSyncDelta(
+      activePage.docJson,
+      activePage.id,
+    );
     saveQueue.enqueue({
       id: activePage.id,
       title,
       docJson: activePage.docJson,
       inkUpserts,
       inkDeletes,
-      sketchUpserts: [],
-      sketchDeletes: [],
+      sketchUpserts,
+      sketchDeletes,
       headings: extractHeadings(activePage.docJson),
     });
   },
@@ -431,14 +573,18 @@ export const usePageStore = create<PageState>((set, get) => ({
       docJson,
       activePage.id,
     );
+    const { sketchUpserts, sketchDeletes } = collectSketchSyncDelta(
+      docJson,
+      activePage.id,
+    );
     saveQueue.enqueue({
       id: activePage.id,
       title: activePage.title,
       docJson,
       inkUpserts,
       inkDeletes,
-      sketchUpserts: [],
-      sketchDeletes: [],
+      sketchUpserts,
+      sketchDeletes,
       headings: extractHeadings(docJson),
     });
   },
@@ -458,14 +604,18 @@ export const usePageStore = create<PageState>((set, get) => ({
       docJson,
       activePage.id,
     );
+    const { sketchUpserts, sketchDeletes } = collectSketchSyncDelta(
+      docJson,
+      activePage.id,
+    );
     saveQueue.enqueue({
       id: activePage.id,
       title: activePage.title,
       docJson,
       inkUpserts,
       inkDeletes,
-      sketchUpserts: [],
-      sketchDeletes: [],
+      sketchUpserts,
+      sketchDeletes,
       headings,
     });
   },

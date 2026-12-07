@@ -28,10 +28,12 @@ function repairBlockIdsTransaction(
     const rawId = typeof node.attrs.id === 'string' ? node.attrs.id.trim() : '';
     if (rawId.length === 0 || seenIds.has(rawId)) {
       const nextId = ulid();
+      const isDuplicate = rawId.length > 0 && seenIds.has(rawId);
       seenIds.add(nextId);
       tr.setNodeMarkup(pos, undefined, {
         ...node.attrs,
         id: nextId,
+        ...(isDuplicate && 'sketchRev' in node.attrs ? { sketchRev: 0 } : {}),
       });
       modified = true;
     } else {

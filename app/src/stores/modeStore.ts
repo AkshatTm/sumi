@@ -31,6 +31,7 @@ export interface PointerTelemetry {
 
 export interface ModeState {
   mode: InputMode;
+  returnModeFromErase: 'write' | 'draw';
   lassoActive: boolean;
   fullPage: boolean;
   sidebarOpen: boolean;
@@ -88,6 +89,7 @@ export const INITIAL_POINTER_TELEMETRY: PointerTelemetry = {
 
 export const useModeStore = create<ModeState>((set) => ({
   mode: 'write',
+  returnModeFromErase: 'write',
   lassoActive: false,
   fullPage: false,
   sidebarOpen: true,
@@ -98,15 +100,29 @@ export const useModeStore = create<ModeState>((set) => ({
   activeDevTab: 'pen-test',
   workspaceView: 'workspace',
   lastPointerEventSummary: INITIAL_POINTER_TELEMETRY,
-  setMode: (mode) => set({ mode }),
+  setMode: (mode) =>
+    set({
+      mode,
+      ...(mode !== 'erase' ? { returnModeFromErase: 'write' as const } : {}),
+    }),
   toggleDrawMode: () =>
     set((state) => ({
       mode: state.mode === 'draw' ? 'write' : 'draw',
+      returnModeFromErase: 'write',
     })),
   toggleEraseMode: () =>
-    set((state) => ({
-      mode: state.mode === 'erase' ? 'write' : 'erase',
-    })),
+    set((state) => {
+      if (state.mode === 'erase') {
+        return {
+          mode: state.returnModeFromErase,
+          returnModeFromErase: 'write' as const,
+        };
+      }
+      return {
+        mode: 'erase' as const,
+        returnModeFromErase: state.mode === 'draw' ? 'draw' : 'write',
+      };
+    }),
   setLassoActive: (lassoActive) =>
     set((state) =>
       state.lassoActive === lassoActive ? state : { lassoActive },
@@ -161,6 +177,7 @@ export const useModeStore = create<ModeState>((set) => ({
   reset: () =>
     set({
       mode: 'write',
+      returnModeFromErase: 'write',
       lassoActive: false,
       fullPage: false,
       sidebarOpen: true,

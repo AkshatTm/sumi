@@ -1,5 +1,6 @@
 import { mergeAttributes, Node } from '@tiptap/react';
 import { clampSizeLevel } from '../../stores/sizeStore';
+import { createSketchRevAttribute } from './sketchRevAttr';
 
 export const SumiParagraph = Node.create({
   name: 'paragraph',
@@ -30,6 +31,7 @@ export const SumiParagraph = Node.create({
           return { 'data-size-level': String(level) };
         },
       },
+      sketchRev: createSketchRevAttribute(),
     };
   },
 
