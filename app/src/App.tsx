@@ -1,4 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  type CommandContext,
+  executeCommand,
+  pasteCodeIntoEditor,
+} from './app/commands';
 import { FixtureRecorder } from './dev/FixtureRecorder';
 import { PenTestPage } from './dev/PenTestPage';
 import { InputRouter } from './input/inputRouter';
@@ -6,8 +11,12 @@ import { getActiveStripSurface } from './input/stripSurfaceBridge';
 import { getRuntimeInfo } from './ipc/client';
 import type { RuntimeInfo } from './ipc/types';
 import { RegisterPage } from './page/RegisterPage';
+import { CheatSheet } from './palette/CheatSheet';
+import { CommandPalette } from './palette/CommandPalette';
+import { TemplatePicker } from './palette/TemplatePicker';
 import { PerfOverlay } from './perf/PerfOverlay';
 import { Sidebar } from './sidebar/Sidebar';
+import { useEditorUiStore } from './stores/editorUiStore';
 import { type DevTab, useModeStore } from './stores/modeStore';
 import { usePageStore } from './stores/pageStore';
 import { useTreeStore } from './stores/treeStore';
@@ -19,6 +28,17 @@ export function App() {
   const sidebarOpen = useModeStore((state) => state.sidebarOpen);
   const setActiveDevTab = useModeStore((state) => state.setActiveDevTab);
   const setWorkspaceView = useModeStore((state) => state.setWorkspaceView);
+
+  const activeEditor = useEditorUiStore((state) => state.activeEditor);
+  const paletteOpen = useEditorUiStore((state) => state.paletteOpen);
+  const templatePickerOpen = useEditorUiStore(
+    (state) => state.templatePickerOpen,
+  );
+  const cheatSheetOpen = useEditorUiStore((state) => state.cheatSheetOpen);
+  const setPaletteOpen = useEditorUiStore((state) => state.setPaletteOpen);
+  const setTemplatePickerOpen = useEditorUiStore(
+    (state) => state.setTemplatePickerOpen,
+  );
 
   const [runtimeInfo, setRuntimeInfo] = useState<RuntimeInfo>({
     appName: 'Sumi',
@@ -37,6 +57,7 @@ export function App() {
     void (async () => {
       try {
         await useTreeStore.getState().loadTree();
+        await usePageStore.getState().loadTemplates();
         await usePageStore.getState().refreshDbStatus();
         if (!active) {
           return;
@@ -58,30 +79,87 @@ export function App() {
     };
   }, []);
 
-  useEffect(() => {
-    const createAndOpenNewPage = async () => {
-      const sectionId = await useTreeStore.getState().ensureDefaultSection();
-      const pageId = await useTreeStore
-        .getState()
-        .createPage(sectionId, 'Untitled');
-      await usePageStore.getState().openPage(pageId);
-    };
+  const createAndOpenNewPage = useCallback(async () => {
+    const sectionId = await useTreeStore.getState().ensureDefaultSection();
+    const pageId = await useTreeStore
+      .getState()
+      .createPage(sectionId, 'Untitled');
+    await usePageStore.getState().openPage(pageId);
+  }, []);
 
-    const navigateRelativePage = async (delta: -1 | 1) => {
-      const pages = useTreeStore.getState().getFlatPageOrder();
-      if (pages.length === 0) {
-        return;
-      }
-      const activeId = usePageStore.getState().activePage?.id ?? null;
-      const currentIdx = pages.findIndex((p) => p.id === activeId);
-      const nextIdx =
-        currentIdx === -1
-          ? 0
-          : (currentIdx + delta + pages.length) % pages.length;
-      const target = pages[nextIdx];
-      if (target) {
-        await usePageStore.getState().openPage(target.id);
-      }
+  const navigateRelativePage = useCallback(async (delta: -1 | 1) => {
+    const pages = useTreeStore.getState().getFlatPageOrder();
+    if (pages.length === 0) {
+      return;
+    }
+    const activeId = usePageStore.getState().activePage?.id ?? null;
+    const currentIdx = pages.findIndex((p) => p.id === activeId);
+    const nextIdx =
+      currentIdx === -1
+        ? 0
+        : (currentIdx + delta + pages.length) % pages.length;
+    const target = pages[nextIdx];
+    if (target) {
+      await usePageStore.getState().openPage(target.id);
+    }
+  }, []);
+
+  const pasteCodeFromClipboard = useCallback(async () => {
+    const editor = useEditorUiStore.getState().activeEditor;
+    if (!editor) {
+      return;
+    }
+    await pasteCodeIntoEditor(editor);
+  }, []);
+
+  const commandContext = useMemo<CommandContext>(
+    () => ({
+      editor: activeEditor,
+      overlayOpen: paletteOpen || templatePickerOpen,
+      openPalette: () => {
+        setTemplatePickerOpen(false);
+        setPaletteOpen(!paletteOpen);
+      },
+      closePalette: () => setPaletteOpen(false),
+      openTemplatePicker: () => {
+        setPaletteOpen(false);
+        setTemplatePickerOpen(true);
+      },
+      createNewPage: createAndOpenNewPage,
+      navigatePage: navigateRelativePage,
+      pasteCodeFromClipboard,
+    }),
+    [
+      activeEditor,
+      paletteOpen,
+      templatePickerOpen,
+      setPaletteOpen,
+      setTemplatePickerOpen,
+      createAndOpenNewPage,
+      navigateRelativePage,
+      pasteCodeFromClipboard,
+    ],
+  );
+
+  useEffect(() => {
+    const getLiveCommandContext = (): CommandContext => {
+      const uiState = useEditorUiStore.getState();
+      return {
+        editor: uiState.activeEditor,
+        overlayOpen: uiState.paletteOpen || uiState.templatePickerOpen,
+        openPalette: () => {
+          uiState.setTemplatePickerOpen(false);
+          uiState.togglePalette();
+        },
+        closePalette: () => uiState.setPaletteOpen(false),
+        openTemplatePicker: () => {
+          uiState.setPaletteOpen(false);
+          uiState.setTemplatePickerOpen(true);
+        },
+        createNewPage: createAndOpenNewPage,
+        navigatePage: navigateRelativePage,
+        pasteCodeFromClipboard,
+      };
     };
 
     const router = new InputRouter({
@@ -128,41 +206,13 @@ export function App() {
       onPenNotDetected: () => {
         useModeStore.getState().setPenNotDetectedBanner(true);
       },
-      onTogglePerfOverlay: () => {
-        useModeStore.getState().togglePerfOverlay();
+      onCommand: (commandId) =>
+        executeCommand(commandId, getLiveCommandContext()),
+      onChordStateChange: (chord) => {
+        useEditorUiStore.getState().setChordState(chord);
       },
-      onToggleDrawMode: () => {
-        useModeStore.getState().toggleDrawMode();
-      },
-      onToggleEraseMode: () => {
-        useModeStore.getState().toggleEraseMode();
-      },
-      onToggleFullPage: () => {
-        useModeStore.getState().toggleFullPage();
-      },
-      onToggleSidebar: () => {
-        useModeStore.getState().toggleSidebar();
-      },
-      onNewPage: () => {
-        void createAndOpenNewPage();
-      },
-      onNextPage: () => {
-        void navigateRelativePage(1);
-      },
-      onPrevPage: () => {
-        void navigateRelativePage(-1);
-      },
-      onZoomIn: () => {
-        usePageStore.getState().zoomIn();
-      },
-      onZoomOut: () => {
-        usePageStore.getState().zoomOut();
-      },
-      onZoomReset: () => {
-        usePageStore.getState().zoomReset();
-      },
-      onCheckpoint: () => {
-        void usePageStore.getState().createCheckpoint();
+      onCheatSheetChange: (visible) => {
+        useEditorUiStore.getState().setCheatSheetOpen(visible);
       },
       onTelemetry: (telemetry) => {
         getActiveStripSurface()?.onTelemetry?.(telemetry);
@@ -176,7 +226,7 @@ export function App() {
     return () => {
       router.detach();
     };
-  }, []);
+  }, [createAndOpenNewPage, navigateRelativePage, pasteCodeFromClipboard]);
 
   const tabs: { id: DevTab; label: string }[] = [
     { id: 'pen-test', label: 'Pen & GPU Test' },
@@ -262,6 +312,16 @@ export function App() {
       <main className="flex-1 min-w-0 h-full overflow-hidden flex flex-col">
         <RegisterPage />
       </main>
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        commandContext={commandContext}
+      />
+      <TemplatePicker
+        open={templatePickerOpen}
+        onClose={() => setTemplatePickerOpen(false)}
+      />
+      <CheatSheet open={cheatSheetOpen} />
       <PerfOverlay />
     </div>
   );

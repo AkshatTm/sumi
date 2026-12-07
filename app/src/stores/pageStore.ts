@@ -3,11 +3,19 @@ import { create } from 'zustand';
 import {
   checkpoint,
   chooseDbFolder,
+  deleteTemplate,
   getDbStatus,
   getPage,
+  listTemplates,
   restoreLatestBackup,
+  upsertTemplate,
 } from '../ipc/client';
-import type { DbStatus, HeadingRecord, PageData } from '../ipc/types';
+import type {
+  DbStatus,
+  HeadingRecord,
+  PageData,
+  TemplateRecord,
+} from '../ipc/types';
 import { SaveQueue, type SaveStatus } from './saveQueue';
 import { useTreeStore } from './treeStore';
 
@@ -91,26 +99,36 @@ export function buildDocJsonFromText(
   });
 }
 
+function collectHeadingsFromJsonNode(
+  node: JsonNode,
+  headings: HeadingRecord[],
+): void {
+  if (node.type === 'paragraph') {
+    const rawLevel = node.attrs?.level;
+    const tocLevel = rawLevel === 3 ? 1 : rawLevel === 2 ? 2 : null;
+    if (tocLevel !== null) {
+      const blockId = node.attrs?.id ?? `block-${headings.length}`;
+      const text = collectNodeText(node);
+      headings.push({
+        blockId,
+        level: tocLevel,
+        text: text.length > 0 ? text : null,
+        position: headings.length,
+      });
+    }
+  }
+  if (Array.isArray(node.content)) {
+    for (const child of node.content) {
+      collectHeadingsFromJsonNode(child, headings);
+    }
+  }
+}
+
 function extractHeadings(docJson: string): HeadingRecord[] {
   try {
     const parsed = JSON.parse(docJson) as JsonNode;
-    if (!Array.isArray(parsed.content)) {
-      return [];
-    }
     const headings: HeadingRecord[] = [];
-    parsed.content.forEach((node, index) => {
-      const level = node.attrs?.level;
-      if (level === 2 || level === 3) {
-        const blockId = node.attrs?.id ?? `block-${index}`;
-        const text = collectNodeText(node);
-        headings.push({
-          blockId,
-          level,
-          text: text.length > 0 ? text : null,
-          position: index,
-        });
-      }
-    });
+    collectHeadingsFromJsonNode(parsed, headings);
     return headings;
   } catch {
     return [];
@@ -124,11 +142,20 @@ export interface PageState {
   zoom: number;
   dbStatus: DbStatus | null;
   checkpointNotice: string | null;
+  templates: TemplateRecord[];
   loading: boolean;
   openPage: (id: string | null) => Promise<void>;
   flushSave: () => Promise<void>;
   updateTitle: (title: string) => void;
   updateBodyText: (text: string) => void;
+  updateDocJson: (docJson: string, headings: HeadingRecord[]) => void;
+  loadTemplates: () => Promise<TemplateRecord[]>;
+  upsertTemplate: (id: string, name: string, docJson: string) => Promise<void>;
+  deleteTemplate: (id: string) => Promise<void>;
+  createPageFromTemplate: (
+    templateId: string,
+    title?: string,
+  ) => Promise<string>;
   createCheckpoint: (label?: string) => Promise<number | null>;
   dismissCheckpointNotice: () => void;
   clearSaveError: () => void;
@@ -172,6 +199,7 @@ export const usePageStore = create<PageState>((set, get) => ({
   zoom: 1.0,
   dbStatus: null,
   checkpointNotice: null,
+  templates: [],
   loading: false,
 
   openPage: async (id) => {
@@ -276,6 +304,57 @@ export const usePageStore = create<PageState>((set, get) => ({
     });
   },
 
+  updateDocJson: (docJson, headings) => {
+    const activePage = get().activePage;
+    if (!activePage) {
+      return;
+    }
+    set({
+      activePage: {
+        ...activePage,
+        docJson,
+      },
+    });
+    saveQueue.enqueue({
+      id: activePage.id,
+      title: activePage.title,
+      docJson,
+      inkUpserts: [],
+      inkDeletes: [],
+      sketchUpserts: [],
+      sketchDeletes: [],
+      headings,
+    });
+  },
+
+  loadTemplates: async () => {
+    const templates = await listTemplates();
+    set({ templates });
+    return templates;
+  },
+
+  upsertTemplate: async (id, name, docJson) => {
+    await upsertTemplate(id, name, docJson);
+    await get().loadTemplates();
+  },
+
+  deleteTemplate: async (id) => {
+    await deleteTemplate(id);
+    await get().loadTemplates();
+  },
+
+  createPageFromTemplate: async (templateId, title = 'Untitled') => {
+    const activePage = get().activePage;
+    const sectionId = activePage
+      ? activePage.sectionId
+      : await useTreeStore.getState().ensureDefaultSection();
+    const pageId = await useTreeStore
+      .getState()
+      .createPage(sectionId, title, templateId);
+    await get().openPage(pageId);
+    return pageId;
+  },
+
   createCheckpoint: async (label) => {
     const activePage = get().activePage;
     if (!activePage) {
@@ -349,6 +428,7 @@ export const usePageStore = create<PageState>((set, get) => ({
       zoom: 1.0,
       dbStatus: null,
       checkpointNotice: null,
+      templates: [],
       loading: false,
     });
   },

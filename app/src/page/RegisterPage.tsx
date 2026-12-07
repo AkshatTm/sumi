@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
+import { SumiEditor } from '../editor/SumiEditor';
+import { useEditorUiStore } from '../stores/editorUiStore';
 import { useModeStore } from '../stores/modeStore';
-import { extractBodyText, usePageStore } from '../stores/pageStore';
+import { usePageStore } from '../stores/pageStore';
 import { useTreeStore } from '../stores/treeStore';
 
 const RULE_SPACING_OPTIONS = [24, 28, 32, 36] as const;
@@ -27,7 +29,7 @@ export function RegisterPage() {
   const dbStatus = usePageStore((state) => state.dbStatus);
   const checkpointNotice = usePageStore((state) => state.checkpointNotice);
   const updateTitle = usePageStore((state) => state.updateTitle);
-  const updateBodyText = usePageStore((state) => state.updateBodyText);
+  const updateDocJson = usePageStore((state) => state.updateDocJson);
   const dismissCheckpointNotice = usePageStore(
     (state) => state.dismissCheckpointNotice,
   );
@@ -40,6 +42,7 @@ export function RegisterPage() {
     (state) => state.setNotebookRuleSpacing,
   );
 
+  const mode = useModeStore((state) => state.mode);
   const penNotDetectedBanner = useModeStore(
     (state) => state.penNotDetectedBanner,
   );
@@ -51,6 +54,9 @@ export function RegisterPage() {
   const dismissGpuWarningBanner = useModeStore(
     (state) => state.dismissGpuWarningBanner,
   );
+
+  const setActiveEditor = useEditorUiStore((state) => state.setActiveEditor);
+  const chordState = useEditorUiStore((state) => state.chordState);
 
   const activeNotebook = useMemo(() => {
     if (!activePage) {
@@ -64,14 +70,6 @@ export function RegisterPage() {
   }, [activePage, notebooks]);
 
   const ruleSpacing = activeNotebook?.ruleSpacing ?? 28;
-  const bodyText = useMemo(
-    () => (activePage ? extractBodyText(activePage.docJson) : ''),
-    [activePage],
-  );
-  const lineCount = useMemo(
-    () => Math.max(18, bodyText.split('\n').length + 2),
-    [bodyText],
-  );
   const formattedDate = useMemo(
     () => (activePage ? formatPageDate(activePage.createdAt) : ''),
     [activePage],
@@ -80,7 +78,10 @@ export function RegisterPage() {
   const hasIntegrityWarning = dbStatus !== null && !dbStatus.integrityOk;
 
   return (
-    <div className="flex flex-col h-full min-h-0 bg-[var(--bg-app)]">
+    <div
+      data-mode={mode}
+      className="relative flex flex-col h-full min-h-0 bg-[var(--bg-app)]"
+    >
       {(hasIntegrityWarning ||
         (saveStatus === 'error' && saveError !== null) ||
         checkpointNotice !== null ||
@@ -217,6 +218,14 @@ export function RegisterPage() {
                 aria-label="Page title"
                 value={activePage.title}
                 onChange={(event) => updateTitle(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    useEditorUiStore
+                      .getState()
+                      .activeEditor?.commands.focus('start');
+                  }
+                }}
                 placeholder="Untitled"
                 className="flex-1 min-w-0 bg-transparent border-0 p-0 text-[30px] leading-[1.2] font-semibold text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none"
               />
@@ -269,25 +278,28 @@ export function RegisterPage() {
               }}
               className="w-full"
             >
-              <textarea
-                data-testid="page-body-editor"
-                aria-label="Page body"
-                value={bodyText}
-                onChange={(event) => updateBodyText(event.target.value)}
-                placeholder="Write notes here..."
-                rows={lineCount}
-                style={{
-                  fontSize: '16px',
-                  lineHeight: 'var(--rule-spacing)',
-                  fontFamily: 'var(--font-ui)',
-                  touchAction: 'auto',
-                }}
-                className="w-full block border-0 p-0 m-0 bg-transparent text-[var(--text)] placeholder:text-[var(--text-faint)] resize-none focus:outline-none"
+              <SumiEditor
+                key={activePage.id}
+                pageId={activePage.id}
+                docJson={activePage.docJson}
+                onDocChange={updateDocJson}
+                onEditorReady={setActiveEditor}
               />
             </div>
           </article>
         )}
       </div>
+
+      {chordState !== null && (
+        <div
+          data-testid="chord-indicator-pill"
+          style={{ fontFamily: 'var(--font-code)' }}
+          className="fixed bottom-4 right-4 z-40 px-3 py-1.5 rounded-[6px] border border-[var(--accent)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)]"
+        >
+          {chordState} → K Key · C Complexity · E Edge · M Mistake · N Note ·
+          Esc Cancel
+        </div>
+      )}
     </div>
   );
 }

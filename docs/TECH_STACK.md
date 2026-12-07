@@ -236,3 +236,4 @@ Record every dependency added beyond this document.
 | Package / crate                    | Version | Reason                                                                                   | Phase |
 | ---------------------------------- | ------- | ---------------------------------------------------------------------------------------- | ----- |
 | `thiserror` (in `crates/ink-core`) | `2.x`   | Typed errors for pure-Rust `ink-core` functions (already listed for `src-tauri` in §3.2) | P0    |
+| `@codemirror/commands`             | `6.x`   | `indentWithTab` and `defaultKeymap` for CodeMirror 6 code blocks (`BL-02`)               | P2    |

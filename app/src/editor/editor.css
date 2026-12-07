@@ -1,0 +1,98 @@
+.sumi-editor .ProseMirror {
+  outline: none;
+  min-height: calc(var(--rule-spacing) * 18);
+  padding: 0;
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-ui);
+  touch-action: auto;
+}
+
+.sumi-editor .ProseMirror:focus-visible {
+  outline: none;
+}
+
+.sumi-editor .ProseMirror > * + * {
+  margin-top: 0;
+}
+
+.sumi-paragraph {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-ui);
+}
+
+.sumi-paragraph[data-size-level="0"] {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: calc(var(--rule-spacing) * 1);
+}
+
+.sumi-paragraph[data-size-level="1"] {
+  font-size: 16px;
+  font-weight: 400;
+  line-height: calc(var(--rule-spacing) * 1);
+}
+
+.sumi-paragraph[data-size-level="2"] {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: calc(var(--rule-spacing) * 2);
+}
+
+.sumi-paragraph[data-size-level="3"] {
+  font-size: 30px;
+  font-weight: 600;
+  line-height: calc(var(--rule-spacing) * 3);
+}
+
+.sumi-codeblock {
+  position: relative;
+  margin: calc(var(--rule-spacing) * 0.25) 0;
+  background-color: var(--bg-code);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.sumi-codeblock-collapsed .cm-scroller {
+  max-height: 220px;
+  overflow: hidden;
+}
+
+.sumi-callout {
+  margin: calc(var(--rule-spacing) * 0.25) 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border-top: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  border-left-width: 3px;
+  border-left-style: solid;
+}
+
+.sumi-toggle {
+  margin: calc(var(--rule-spacing) * 0.25) 0;
+}
+
+.sumi-divider {
+  height: var(--rule-spacing);
+  display: flex;
+  align-items: center;
+}
+
+.sumi-divider-rule {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0;
+}
+
+.sumi-sketch-placeholder {
+  width: 100%;
+  min-height: var(--rule-spacing);
+}
+
+[data-mode="draw"] .sumi-sketch-placeholder {
+  outline: 1px dashed var(--line);
+}

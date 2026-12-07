@@ -14,6 +14,7 @@ import type {
   SavePagePayload,
   SectionNode,
   SketchRecord,
+  TemplateRecord,
   TreeResponse,
 } from './types';
 
@@ -87,6 +88,9 @@ export interface IpcAdapter {
   runBackupNow: () => Promise<DbStatus>;
   restoreLatestBackup: () => Promise<DbStatus>;
   chooseDbFolder: (folderPath: string) => Promise<DbStatus>;
+  listTemplates: () => Promise<TemplateRecord[]>;
+  upsertTemplate: (id: string, name: string, docJson: string) => Promise<void>;
+  deleteTemplate: (id: string) => Promise<void>;
 }
 
 interface StoredVersion {
@@ -258,7 +262,67 @@ function createTauriIpcAdapter(): IpcAdapter {
     restoreLatestBackup: () => invoke<DbStatus>('restore_latest_backup'),
     chooseDbFolder: (folderPath) =>
       invoke<DbStatus>('choose_db_folder', { folderPath }),
+    listTemplates: () => invoke<TemplateRecord[]>('list_templates'),
+    upsertTemplate: async (id, name, docJson) => {
+      await invoke<TemplateRecord>('upsert_template', { id, name, docJson });
+    },
+    deleteTemplate: (id) => invoke<void>('delete_template', { id }),
   };
+}
+
+const DEFAULT_TEMPLATES: readonly TemplateRecord[] = [
+  {
+    id: 'blank',
+    name: 'Blank',
+    docJson:
+      '{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"01J00000000000000000000101","level":1}}]}',
+  },
+  {
+    id: 'algorithm',
+    name: 'Algorithm topic',
+    docJson:
+      '{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"01J00000000000000000000201","level":2},"content":[{"type":"text","text":"Intuition"}]},{"type":"callout","attrs":{"id":"01J00000000000000000000202","kind":"key"},"content":[{"type":"paragraph","attrs":{"id":"01J00000000000000000000203","level":1},"content":[{"type":"text","text":"Core invariant"}]}]},{"type":"paragraph","attrs":{"id":"01J00000000000000000000204","level":2},"content":[{"type":"text","text":"Implementation"}]},{"type":"codeBlock","attrs":{"id":"01J00000000000000000000205","language":"cpp","collapsed":false}},{"type":"callout","attrs":{"id":"01J00000000000000000000206","kind":"complexity"},"content":[{"type":"paragraph","attrs":{"id":"01J00000000000000000000207","level":1},"content":[{"type":"text","text":"Time: O(...) Space: O(...)"}]}]},{"type":"callout","attrs":{"id":"01J00000000000000000000208","kind":"edge"},"content":[{"type":"paragraph","attrs":{"id":"01J00000000000000000000209","level":1},"content":[{"type":"text","text":"Edge cases"}]}]},{"type":"toggle","attrs":{"id":"01J00000000000000000000210","open":false,"summary":"Dry run and test cases"},"content":[{"type":"paragraph","attrs":{"id":"01J00000000000000000000211","level":1}}]}]}',
+  },
+  {
+    id: 'rust-concept',
+    name: 'Rust concept',
+    docJson:
+      '{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"01J00000000000000000000301","level":2},"content":[{"type":"text","text":"Concept"}]},{"type":"paragraph","attrs":{"id":"01J00000000000000000000302","level":1}},{"type":"codeBlock","attrs":{"id":"01J00000000000000000000303","language":"rust","collapsed":false}},{"type":"callout","attrs":{"id":"01J00000000000000000000304","kind":"key"},"content":[{"type":"paragraph","attrs":{"id":"01J00000000000000000000305","level":1},"content":[{"type":"text","text":"Ownership and lifetime rule"}]}]},{"type":"callout","attrs":{"id":"01J00000000000000000000306","kind":"mistake"},"content":[{"type":"paragraph","attrs":{"id":"01J00000000000000000000307","level":1},"content":[{"type":"text","text":"Common compiler pitfall"}]}]},{"type":"toggle","attrs":{"id":"01J00000000000000000000308","open":false,"summary":"Examples and notes"},"content":[{"type":"paragraph","attrs":{"id":"01J00000000000000000000309","level":1}}]}]}',
+  },
+  {
+    id: 'system-design',
+    name: 'System design',
+    docJson:
+      '{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"01J00000000000000000000401","level":2},"content":[{"type":"text","text":"Requirements and scale"}]},{"type":"paragraph","attrs":{"id":"01J00000000000000000000402","level":1}},{"type":"paragraph","attrs":{"id":"01J00000000000000000000403","level":2},"content":[{"type":"text","text":"Architecture"}]},{"type":"paragraph","attrs":{"id":"01J00000000000000000000404","level":1}},{"type":"callout","attrs":{"id":"01J00000000000000000000405","kind":"note"},"content":[{"type":"paragraph","attrs":{"id":"01J00000000000000000000406","level":1},"content":[{"type":"text","text":"Trade-offs and bottlenecks"}]}]},{"type":"toggle","attrs":{"id":"01J00000000000000000000407","open":false,"summary":"Deep dive"},"content":[{"type":"paragraph","attrs":{"id":"01J00000000000000000000408","level":1}}]}]}',
+  },
+];
+
+function rewriteBlockIdsRecursive(node: unknown): void {
+  if (typeof node !== 'object' || node === null) {
+    return;
+  }
+  const obj = node as Record<string, unknown>;
+  if (typeof obj.attrs === 'object' && obj.attrs !== null) {
+    const attrs = obj.attrs as Record<string, unknown>;
+    if ('id' in attrs) {
+      attrs.id = ulid();
+    }
+  }
+  if (Array.isArray(obj.content)) {
+    for (const child of obj.content) {
+      rewriteBlockIdsRecursive(child);
+    }
+  }
+}
+
+function instantiateTemplateDocJson(docJson: string): string {
+  try {
+    const parsed = JSON.parse(docJson) as unknown;
+    rewriteBlockIdsRecursive(parsed);
+    return JSON.stringify(parsed);
+  } catch {
+    return createEmptyDocJson();
+  }
 }
 
 export function createMemoryIpcAdapter(
@@ -270,6 +334,10 @@ export function createMemoryIpcAdapter(
   const drafts = new Map<string, number[]>();
   const versions = new Map<number, StoredVersion>();
   const settings = new Map<string, string>();
+  const templates = new Map<string, TemplateRecord>();
+  for (const tpl of DEFAULT_TEMPLATES) {
+    templates.set(tpl.id, { ...tpl });
+  }
   let nextVersionId = 1;
 
   let dbStatus: DbStatus = {
@@ -457,13 +525,18 @@ export function createMemoryIpcAdapter(
       const sortKey = opts?.sortKey ?? generateKeyBetween(lastKey, null);
       const now = Date.now();
       const id = ulid();
+      const tpl = template ? templates.get(template) : undefined;
+      const resolvedTemplate = tpl ? tpl.id : null;
+      const docJson =
+        opts?.docJson ??
+        (tpl ? instantiateTemplateDocJson(tpl.docJson) : createEmptyDocJson());
       pages.set(id, {
         id,
         sectionId,
         title: title.trim().length > 0 ? title : 'Untitled',
         sortKey,
-        template: template ?? null,
-        docJson: opts?.docJson ?? createEmptyDocJson(),
+        template: resolvedTemplate,
+        docJson,
         rev: 0,
         createdAt: now,
         updatedAt: now,
@@ -793,6 +866,44 @@ export function createMemoryIpcAdapter(
       };
       return { ...dbStatus };
     },
+
+    listTemplates: async () => {
+      return [...templates.values()]
+        .map((tpl) => ({ ...tpl }))
+        .sort((a, b) => compareSortKeys(a.name, b.name));
+    },
+
+    upsertTemplate: async (id, name, docJson) => {
+      const trimmedId = id.trim();
+      if (trimmedId.length === 0) {
+        throw new Error('Template id cannot be empty');
+      }
+      const trimmedName = name.trim();
+      if (trimmedName.length === 0) {
+        throw new Error('Template name cannot be empty');
+      }
+      const parsed = JSON.parse(docJson) as unknown;
+      if (
+        typeof parsed !== 'object' ||
+        parsed === null ||
+        (parsed as { type?: unknown }).type !== 'doc'
+      ) {
+        throw new Error(
+          'Template docJson must be a JSON object with type "doc"',
+        );
+      }
+      templates.set(trimmedId, {
+        id: trimmedId,
+        name: trimmedName,
+        docJson,
+      });
+    },
+
+    deleteTemplate: async (id) => {
+      if (!templates.delete(id)) {
+        throw new Error(`Template not found: ${id}`);
+      }
+    },
   };
 }
 
@@ -955,4 +1066,20 @@ export function restoreLatestBackup(): Promise<DbStatus> {
 
 export function chooseDbFolder(folderPath: string): Promise<DbStatus> {
   return getAdapter().chooseDbFolder(folderPath);
+}
+
+export function listTemplates(): Promise<TemplateRecord[]> {
+  return getAdapter().listTemplates();
+}
+
+export function upsertTemplate(
+  id: string,
+  name: string,
+  docJson: string,
+): Promise<void> {
+  return getAdapter().upsertTemplate(id, name, docJson);
+}
+
+export function deleteTemplate(id: string): Promise<void> {
+  return getAdapter().deleteTemplate(id);
 }

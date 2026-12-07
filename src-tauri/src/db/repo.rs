@@ -2,11 +2,13 @@ use std::collections::HashMap;
 
 use ink_core::codec::{compress_blob, decompress_blob};
 use rusqlite::{params, OptionalExtension, TransactionBehavior};
+use serde_json::Value;
 use ulid::Ulid;
 
 use crate::db::models::{
-    InkWordRecord, NodeKind, NotebookNode, PageData, PageSnapshot, PageSummary, PageVersionSummary,
-    SavePagePayload, SectionNode, SketchRecord, TrashedPageSummary, TreeResponse,
+    HeadingRecord, InkWordRecord, NodeKind, NotebookNode, PageData, PageSnapshot, PageSummary,
+    PageVersionSummary, SavePagePayload, SectionNode, SketchRecord, TemplateRecord,
+    TrashedPageSummary, TreeResponse,
 };
 use crate::db::time::{now_unix_ms, MS_PER_DAY};
 use crate::db::Database;
@@ -75,6 +77,90 @@ fn blank_doc_json() -> String {
     format!(
         r#"{{"type":"doc","content":[{{"type":"paragraph","attrs":{{"id":"{block_id}","level":1}}}}]}}"#
     )
+}
+
+fn rewrite_block_ids(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            if let Some(Value::Object(attrs)) = map.get_mut("attrs") {
+                if attrs.contains_key("id") {
+                    attrs.insert("id".to_owned(), Value::String(Ulid::new().to_string()));
+                }
+            }
+            for child in map.values_mut() {
+                rewrite_block_ids(child);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                rewrite_block_ids(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_node_text(node: &Value, out: &mut String) {
+    let Some(obj) = node.as_object() else {
+        return;
+    };
+    if obj.get("type").and_then(Value::as_str) == Some("text") {
+        if let Some(text) = obj.get("text").and_then(Value::as_str) {
+            out.push_str(text);
+        }
+        return;
+    }
+    if let Some(children) = obj.get("content").and_then(Value::as_array) {
+        for child in children {
+            collect_node_text(child, out);
+        }
+    }
+}
+
+fn collect_headings(node: &Value, headings: &mut Vec<HeadingRecord>) {
+    let Some(obj) = node.as_object() else {
+        return;
+    };
+    if obj.get("type").and_then(Value::as_str) == Some("paragraph") {
+        if let Some(attrs) = obj.get("attrs").and_then(Value::as_object) {
+            let toc_level = match attrs.get("level").and_then(Value::as_i64) {
+                Some(3) => Some(1),
+                Some(2) => Some(2),
+                _ => None,
+            };
+            if let Some(level) = toc_level {
+                if let Some(block_id) = attrs.get("id").and_then(Value::as_str) {
+                    let mut text = String::new();
+                    if let Some(children) = obj.get("content").and_then(Value::as_array) {
+                        for child in children {
+                            collect_node_text(child, &mut text);
+                        }
+                    }
+                    let position = headings.len() as i64;
+                    headings.push(HeadingRecord {
+                        block_id: block_id.to_owned(),
+                        level,
+                        text: (!text.is_empty()).then_some(text),
+                        position,
+                    });
+                }
+            }
+        }
+    }
+    if let Some(children) = obj.get("content").and_then(Value::as_array) {
+        for child in children {
+            collect_headings(child, headings);
+        }
+    }
+}
+
+fn instantiate_template_doc(doc_json: &str) -> Result<(String, Vec<HeadingRecord>), BackendError> {
+    let mut parsed: Value = serde_json::from_str(doc_json)?;
+    rewrite_block_ids(&mut parsed);
+    let mut headings = Vec::new();
+    collect_headings(&parsed, &mut headings);
+    let serialized = serde_json::to_string(&parsed)?;
+    Ok((serialized, headings))
 }
 
 fn fetch_ink_words(
@@ -384,14 +470,16 @@ impl Database {
     }
 
     pub fn create_page(
-        &self,
+        &mut self,
         section_id: String,
         title: String,
         template: Option<String>,
         sort_key: Option<String>,
     ) -> Result<String, BackendError> {
-        let exists: Option<i64> = self
+        let tx = self
             .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let exists: Option<i64> = tx
             .query_row(
                 "SELECT 1 FROM sections WHERE id = ?1",
                 [&section_id],
@@ -402,10 +490,9 @@ impl Database {
             return Err(BackendError::NotFound(format!("section {section_id}")));
         }
 
-        let (resolved_template, doc_json) = match template {
+        let (resolved_template, doc_json, headings) = match template {
             Some(tpl_id) => {
-                let tpl_doc: Option<String> = self
-                    .conn
+                let tpl_doc: Option<String> = tx
                     .query_row(
                         "SELECT doc_json FROM templates WHERE id = ?1",
                         [&tpl_id],
@@ -413,19 +500,21 @@ impl Database {
                     )
                     .optional()?;
                 match tpl_doc {
-                    Some(doc) => (Some(tpl_id), doc),
-                    None => (None, blank_doc_json()),
+                    Some(doc) => {
+                        let (instantiated, headings) = instantiate_template_doc(&doc)?;
+                        (Some(tpl_id), instantiated, headings)
+                    }
+                    None => (None, blank_doc_json(), Vec::new()),
                 }
             }
-            None => (None, blank_doc_json()),
+            None => (None, blank_doc_json(), Vec::new()),
         };
 
         let id = Ulid::new().to_string();
         let resolved_sort_key = match sort_key.filter(|s| !s.is_empty()) {
             Some(key) => key,
             None => {
-                let last_key: Option<String> = self
-                    .conn
+                let last_key: Option<String> = tx
                     .query_row(
                         "SELECT sort_key FROM pages WHERE section_id = ?1 AND deleted_at IS NULL ORDER BY sort_key DESC LIMIT 1",
                         [&section_id],
@@ -436,11 +525,25 @@ impl Database {
             }
         };
         let now = now_unix_ms();
-        self.conn.execute(
+        tx.execute(
             "INSERT INTO pages (id, section_id, title, sort_key, template, doc_json, rev, created_at, updated_at, deleted_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?7, NULL)",
             params![id, section_id, title, resolved_sort_key, resolved_template, doc_json, now],
         )?;
+        for heading in &headings {
+            tx.execute(
+                "INSERT INTO headings (page_id, block_id, level, text, position)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    id,
+                    heading.block_id,
+                    heading.level,
+                    heading.text,
+                    heading.position
+                ],
+            )?;
+        }
+        tx.commit()?;
         Ok(id)
     }
 
@@ -1009,6 +1112,80 @@ impl Database {
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             params![key, value],
         )?;
+        Ok(())
+    }
+
+    pub fn list_templates(&self) -> Result<Vec<TemplateRecord>, BackendError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, name, doc_json FROM templates ORDER BY name ASC")?;
+        let rows = stmt.query_map([], |row| {
+            Ok(TemplateRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                doc_json: row.get(2)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for item in rows {
+            out.push(item?);
+        }
+        Ok(out)
+    }
+
+    pub fn upsert_template(
+        &self,
+        id: String,
+        name: String,
+        doc_json: String,
+    ) -> Result<TemplateRecord, BackendError> {
+        let trimmed_id = id.trim();
+        if trimmed_id.is_empty() {
+            return Err(BackendError::InvalidInput(
+                "template id cannot be empty".to_owned(),
+            ));
+        }
+        let trimmed_name = name.trim();
+        if trimmed_name.is_empty() {
+            return Err(BackendError::InvalidInput(
+                "template name cannot be empty".to_owned(),
+            ));
+        }
+        let parsed: Value = serde_json::from_str(&doc_json)?;
+        let is_doc = parsed
+            .as_object()
+            .and_then(|obj| obj.get("type"))
+            .and_then(Value::as_str)
+            == Some("doc");
+        if !is_doc {
+            return Err(BackendError::InvalidInput(
+                "template doc_json must be a JSON object with type \"doc\"".to_owned(),
+            ));
+        }
+        let clean_id = trimmed_id.to_owned();
+        let clean_name = trimmed_name.to_owned();
+        self.conn.execute(
+            "INSERT INTO templates (id, name, doc_json)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(id) DO UPDATE SET
+               name = excluded.name,
+               doc_json = excluded.doc_json",
+            params![clean_id, clean_name, doc_json],
+        )?;
+        Ok(TemplateRecord {
+            id: clean_id,
+            name: clean_name,
+            doc_json,
+        })
+    }
+
+    pub fn delete_template(&self, id: String) -> Result<(), BackendError> {
+        let affected = self
+            .conn
+            .execute("DELETE FROM templates WHERE id = ?1", [&id])?;
+        if affected == 0 {
+            return Err(BackendError::NotFound(format!("template {id}")));
+        }
         Ok(())
     }
 }

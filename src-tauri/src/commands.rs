@@ -6,7 +6,7 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::db::models::{
-    DbStatus, NodeKind, PageData, PageVersionSummary, SavePagePayload, TreeResponse,
+    DbStatus, NodeKind, PageData, PageVersionSummary, SavePagePayload, TemplateRecord, TreeResponse,
 };
 use crate::db::AppState;
 use crate::error::BackendError;
@@ -296,4 +296,27 @@ pub async fn choose_db_folder(
 ) -> Result<DbStatus, String> {
     let app_state = state.inner().clone();
     run_blocking(move || app_state.choose_db_folder(folder_path)).await
+}
+
+#[tauri::command]
+pub async fn list_templates(state: State<'_, AppState>) -> Result<Vec<TemplateRecord>, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || app_state.with_db(|db| db.list_templates())).await
+}
+
+#[tauri::command]
+pub async fn upsert_template(
+    state: State<'_, AppState>,
+    id: String,
+    name: String,
+    doc_json: String,
+) -> Result<TemplateRecord, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || app_state.with_db(|db| db.upsert_template(id, name, doc_json))).await
+}
+
+#[tauri::command]
+pub async fn delete_template(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || app_state.with_db(|db| db.delete_template(id))).await
 }

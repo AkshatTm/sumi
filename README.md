@@ -8,7 +8,7 @@ A local-first Windows desktop notebook for handwritten coding notes (DSA, Rust, 
 | ----- | ---------------------------- | ----------------------- | --------- |
 | P0    | Pen and GPU spike            | Automated checks passed | `p0-done` |
 | P1    | Database and shell           | Automated checks passed | `p1-done` |
-| P2    | Typed editor                 | Not started             | —         |
+| P2    | Typed editor                 | Automated checks passed | `p2-done` |
 | P3    | Ink engine and writing strip | Not started             | —         |
 | P4    | Free-draw mode               | Not started             | —         |
 | P5    | Find everything              | Not started             | —         |

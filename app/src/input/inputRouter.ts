@@ -1,3 +1,4 @@
+import defaultKeymapJson from '../app/keymap.default.json';
 import type {
   EffectivePenMode,
   InputMode,
@@ -84,8 +85,137 @@ export interface InputRouterCallbacks {
   onZoomReset?: (() => void) | undefined;
   onCheckpoint?: (() => void) | undefined;
   onQuickSwitcher?: (() => void) | undefined;
+  onCommand?: ((commandId: string) => boolean) | undefined;
+  onChordStateChange?: ((chord: string | null) => void) | undefined;
+  onCheatSheetChange?: ((visible: boolean) => void) | undefined;
+  getKeymap?: (() => Readonly<Record<string, string>>) | undefined;
   onTelemetry?: ((telemetry: PointerTelemetry) => void) | undefined;
   onPointerLift?: ((telemetry: PointerTelemetry) => void) | undefined;
+}
+
+interface ParsedChord {
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+  key: string;
+}
+
+interface SingleBinding {
+  commandId: string;
+  chord: ParsedChord;
+}
+
+interface TwoStepBinding {
+  commandId: string;
+  prefixRaw: string;
+  prefix: ParsedChord;
+  secondKey: string;
+}
+
+const CHORD_TIMEOUT_MS = 2000;
+const CHEAT_SHEET_HOLD_MS = 1000;
+const DEFAULT_KEYMAP: Readonly<Record<string, string>> = defaultKeymapJson;
+
+function parseSingleChord(raw: string): ParsedChord | null {
+  const parts = raw
+    .split('+')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  if (parts.length === 0) {
+    return null;
+  }
+
+  let ctrl = false;
+  let shift = false;
+  let alt = false;
+  let key = '';
+
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i];
+    if (!part) {
+      continue;
+    }
+    const lower = part.toLowerCase();
+    if (i < parts.length - 1) {
+      if (lower === 'ctrl' || lower === 'control' || lower === 'mod') {
+        ctrl = true;
+      } else if (lower === 'shift') {
+        shift = true;
+      } else if (lower === 'alt') {
+        alt = true;
+      }
+    } else {
+      key = lower;
+    }
+  }
+
+  if (key.length === 0) {
+    return null;
+  }
+
+  return { ctrl, shift, alt, key };
+}
+
+function compileKeymap(keymap: Readonly<Record<string, string>>): {
+  single: SingleBinding[];
+  twoStep: TwoStepBinding[];
+} {
+  const single: SingleBinding[] = [];
+  const twoStep: TwoStepBinding[] = [];
+
+  for (const [commandId, rawChord] of Object.entries(keymap)) {
+    const segments = rawChord
+      .split(/\s+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    if (segments.length === 1 && segments[0]) {
+      const parsed = parseSingleChord(segments[0]);
+      if (parsed) {
+        single.push({ commandId, chord: parsed });
+      }
+    } else if (segments.length === 2 && segments[0] && segments[1]) {
+      const prefix = parseSingleChord(segments[0]);
+      if (prefix) {
+        twoStep.push({
+          commandId,
+          prefixRaw: segments[0],
+          prefix,
+          secondKey: segments[1].toLowerCase(),
+        });
+      }
+    }
+  }
+
+  return { single, twoStep };
+}
+
+function matchesChord(event: KeyboardEvent, chord: ParsedChord): boolean {
+  const mod = event.ctrlKey || event.metaKey;
+  if (chord.ctrl !== mod || chord.alt !== event.altKey) {
+    return false;
+  }
+
+  const eventKeyLower = event.key.toLowerCase();
+
+  if (chord.key === '=' && chord.ctrl && !chord.shift && !chord.alt) {
+    return (!event.shiftKey && event.key === '=') || event.key === '+';
+  }
+
+  if (chord.key === '`' && chord.ctrl && !chord.shift && !chord.alt) {
+    return !event.shiftKey && (event.key === '`' || event.code === 'Backquote');
+  }
+
+  if (chord.shift !== event.shiftKey) {
+    return false;
+  }
+
+  return eventKeyLower === chord.key;
+}
+
+function isModifierOnlyKey(key: string): boolean {
+  return (
+    key === 'Shift' || key === 'Control' || key === 'Alt' || key === 'Meta'
+  );
 }
 
 function resolveEffectivePenMode(
@@ -186,6 +316,11 @@ export class InputRouter {
   private lastInputWasPen = false;
   private lastPenTimestamp = 0;
 
+  private pendingChord: string | null = null;
+  private chordTimer: number | null = null;
+  private ctrlHoldTimer: number | null = null;
+  private cheatSheetVisible = false;
+
   private readonly telemetry: PointerTelemetry = {
     pointerType: 'none',
     eventType: 'none',
@@ -235,6 +370,9 @@ export class InputRouter {
     if (!this.attached) {
       return;
     }
+    this.clearCtrlHoldTimer();
+    this.clearPendingChord();
+    this.setCheatSheetVisible(false);
     this.targetWindow.removeEventListener(
       'pointerdown',
       this.handlePointer,
@@ -272,13 +410,56 @@ export class InputRouter {
     altHeld: boolean;
     activePointerId: number | null;
     activeStrokeMode: EffectivePenMode | null;
+    pendingChord: string | null;
+    cheatSheetVisible: boolean;
   } {
     return {
       f13Held: this.f13Held,
       altHeld: this.altHeld,
       activePointerId: this.activePointerId,
       activeStrokeMode: this.activeStrokeMode,
+      pendingChord: this.pendingChord,
+      cheatSheetVisible: this.cheatSheetVisible,
     };
+  }
+
+  private clearCtrlHoldTimer(): void {
+    if (this.ctrlHoldTimer !== null) {
+      this.targetWindow.clearTimeout(this.ctrlHoldTimer);
+      this.ctrlHoldTimer = null;
+    }
+  }
+
+  private setCheatSheetVisible(visible: boolean): void {
+    if (this.cheatSheetVisible === visible) {
+      return;
+    }
+    this.cheatSheetVisible = visible;
+    this.callbacks.onCheatSheetChange?.(visible);
+  }
+
+  private clearPendingChord(): void {
+    if (this.chordTimer !== null) {
+      this.targetWindow.clearTimeout(this.chordTimer);
+      this.chordTimer = null;
+    }
+    if (this.pendingChord !== null) {
+      this.pendingChord = null;
+      this.callbacks.onChordStateChange?.(null);
+    }
+  }
+
+  private startPendingChord(prefix: string): void {
+    if (this.chordTimer !== null) {
+      this.targetWindow.clearTimeout(this.chordTimer);
+    }
+    this.pendingChord = prefix;
+    this.callbacks.onChordStateChange?.(prefix);
+    this.chordTimer = this.targetWindow.setTimeout(() => {
+      this.chordTimer = null;
+      this.pendingChord = null;
+      this.callbacks.onChordStateChange?.(null);
+    }, CHORD_TIMEOUT_MS);
   }
 
   private isLassoHeld(): boolean {
@@ -425,7 +606,7 @@ export class InputRouter {
       }
 
       if (coalesced !== null && coalesced.length > 0) {
-        for (let i = 0; i < coalesced.length; i++) {
+        for (let i = 0; i < coalesced.length; i += 1) {
           const sample = coalesced[i];
           if (sample === undefined) {
             continue;
@@ -512,6 +693,101 @@ export class InputRouter {
     }
   };
 
+  private dispatchLegacyCallback(commandId: string): boolean {
+    switch (commandId) {
+      case 'nav.quickSwitcher':
+        this.callbacks.onQuickSwitcher?.();
+        return true;
+      case 'nav.newPage':
+        if (this.callbacks.onNewPage) {
+          this.callbacks.onNewPage();
+          return true;
+        }
+        return false;
+      case 'nav.nextPage':
+        if (this.callbacks.onNextPage) {
+          this.callbacks.onNextPage();
+          return true;
+        }
+        return false;
+      case 'nav.prevPage':
+        if (this.callbacks.onPrevPage) {
+          this.callbacks.onPrevPage();
+          return true;
+        }
+        return false;
+      case 'view.toggleSidebar':
+        if (this.callbacks.onToggleSidebar) {
+          this.callbacks.onToggleSidebar();
+          return true;
+        }
+        return false;
+      case 'view.fullPage':
+        if (this.callbacks.onToggleFullPage) {
+          this.callbacks.onToggleFullPage();
+          return true;
+        }
+        return false;
+      case 'view.zoomIn':
+        if (this.callbacks.onZoomIn) {
+          this.callbacks.onZoomIn();
+          return true;
+        }
+        return false;
+      case 'view.zoomOut':
+        if (this.callbacks.onZoomOut) {
+          this.callbacks.onZoomOut();
+          return true;
+        }
+        return false;
+      case 'view.zoomReset':
+        if (this.callbacks.onZoomReset) {
+          this.callbacks.onZoomReset();
+          return true;
+        }
+        return false;
+      case 'view.perfOverlay':
+        if (this.callbacks.onTogglePerfOverlay) {
+          this.callbacks.onTogglePerfOverlay();
+          return true;
+        }
+        return false;
+      case 'page.checkpoint':
+        if (this.callbacks.onCheckpoint) {
+          this.callbacks.onCheckpoint();
+          return true;
+        }
+        return false;
+      case 'mode.toggleDraw':
+        if (this.callbacks.onToggleDrawMode) {
+          this.callbacks.onToggleDrawMode();
+          return true;
+        }
+        return false;
+      case 'mode.toggleErase':
+        if (this.callbacks.onToggleEraseMode) {
+          this.callbacks.onToggleEraseMode();
+          return true;
+        }
+        return false;
+      default:
+        return false;
+    }
+  }
+
+  private dispatchCommand(commandId: string, repeat: boolean): boolean {
+    if (this.callbacks.onCommand) {
+      if (repeat) {
+        return commandId === 'nav.quickSwitcher';
+      }
+      return this.callbacks.onCommand(commandId);
+    }
+    if (repeat) {
+      return commandId === 'nav.quickSwitcher';
+    }
+    return this.dispatchLegacyCallback(commandId);
+  }
+
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'F13') {
       event.preventDefault();
@@ -525,109 +801,94 @@ export class InputRouter {
     }
 
     if (event.key === 'Alt') {
+      this.clearCtrlHoldTimer();
+      this.setCheatSheetVisible(false);
       this.altHeld = true;
       return;
     }
 
-    const mod = event.ctrlKey || event.metaKey;
-    const lowerKey = event.key.toLowerCase();
+    if (event.key === 'Control') {
+      if (
+        !event.altKey &&
+        !event.shiftKey &&
+        !event.metaKey &&
+        !event.repeat &&
+        this.ctrlHoldTimer === null &&
+        !this.cheatSheetVisible
+      ) {
+        this.ctrlHoldTimer = this.targetWindow.setTimeout(() => {
+          this.ctrlHoldTimer = null;
+          this.setCheatSheetVisible(true);
+        }, CHEAT_SHEET_HOLD_MS);
+      }
+      return;
+    }
 
-    if (mod && !event.shiftKey && !event.altKey && lowerKey === 'q') {
+    this.clearCtrlHoldTimer();
+    if (this.cheatSheetVisible) {
+      this.setCheatSheetVisible(false);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+    }
+
+    const compiled = compileKeymap(
+      this.callbacks.getKeymap?.() ?? DEFAULT_KEYMAP,
+    );
+
+    if (this.pendingChord !== null) {
+      if (isModifierOnlyKey(event.key)) {
+        return;
+      }
+      if (event.key === 'Escape') {
+        this.clearPendingChord();
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      const activePrefix = this.pendingChord;
+      const lower = event.key.toLowerCase();
+      const matchedSecond = compiled.twoStep.find(
+        (item) => item.prefixRaw === activePrefix && item.secondKey === lower,
+      );
+      this.clearPendingChord();
+      if (matchedSecond) {
+        if (this.dispatchCommand(matchedSecond.commandId, event.repeat)) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        return;
+      }
+    }
+
+    const matchedPrefix = compiled.twoStep.find((item) =>
+      matchesChord(event, item.prefix),
+    );
+    if (matchedPrefix) {
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) {
-        this.callbacks.onQuickSwitcher?.();
+        this.startPendingChord(matchedPrefix.prefixRaw);
       }
       return;
     }
 
-    if (mod && !event.shiftKey && !event.altKey && lowerKey === 'n') {
-      event.preventDefault();
-      if (!event.repeat) {
-        this.callbacks.onNewPage?.();
+    for (const binding of compiled.single) {
+      if (!matchesChord(event, binding.chord)) {
+        continue;
+      }
+      if (event.repeat) {
+        event.preventDefault();
+        return;
+      }
+      const handled = this.dispatchCommand(binding.commandId, false);
+      if (handled) {
+        event.preventDefault();
+        event.stopPropagation();
       }
       return;
-    }
-
-    if (mod && !event.altKey && event.key === 'Tab') {
-      event.preventDefault();
-      if (!event.repeat) {
-        if (event.shiftKey) {
-          this.callbacks.onPrevPage?.();
-        } else {
-          this.callbacks.onNextPage?.();
-        }
-      }
-      return;
-    }
-
-    if (mod && event.shiftKey && !event.altKey && lowerKey === 's') {
-      event.preventDefault();
-      if (!event.repeat) {
-        this.callbacks.onToggleSidebar?.();
-      }
-      return;
-    }
-
-    if (mod && !event.shiftKey && !event.altKey && lowerKey === 's') {
-      event.preventDefault();
-      if (!event.repeat) {
-        this.callbacks.onCheckpoint?.();
-      }
-      return;
-    }
-
-    if (mod && !event.altKey && (event.key === '=' || event.key === '+')) {
-      event.preventDefault();
-      if (!event.repeat) {
-        this.callbacks.onZoomIn?.();
-      }
-      return;
-    }
-
-    if (mod && !event.shiftKey && !event.altKey && event.key === '-') {
-      event.preventDefault();
-      if (!event.repeat) {
-        this.callbacks.onZoomOut?.();
-      }
-      return;
-    }
-
-    if (mod && !event.shiftKey && !event.altKey && event.key === '0') {
-      event.preventDefault();
-      if (!event.repeat) {
-        this.callbacks.onZoomReset?.();
-      }
-      return;
-    }
-
-    if (event.key === 'F11' && !event.altKey) {
-      event.preventDefault();
-      if (!event.repeat) {
-        this.callbacks.onToggleFullPage?.();
-      }
-      return;
-    }
-
-    if (event.repeat) {
-      return;
-    }
-
-    if (mod && event.shiftKey && event.key === 'F12') {
-      event.preventDefault();
-      this.callbacks.onTogglePerfOverlay?.();
-      return;
-    }
-
-    if (mod && !event.shiftKey && !event.altKey && lowerKey === 't') {
-      event.preventDefault();
-      this.callbacks.onToggleDrawMode?.();
-      return;
-    }
-
-    if (mod && !event.shiftKey && !event.altKey && lowerKey === 'e') {
-      event.preventDefault();
-      this.callbacks.onToggleEraseMode?.();
     }
   };
 
@@ -636,6 +897,14 @@ export class InputRouter {
       return;
     }
     event.preventDefault();
+    if (this.callbacks.onCommand) {
+      if (event.deltaY < 0) {
+        this.callbacks.onCommand('view.zoomIn');
+      } else if (event.deltaY > 0) {
+        this.callbacks.onCommand('view.zoomOut');
+      }
+      return;
+    }
     if (event.deltaY < 0) {
       this.callbacks.onZoomIn?.();
     } else if (event.deltaY > 0) {
@@ -657,10 +926,19 @@ export class InputRouter {
 
     if (event.key === 'Alt') {
       this.altHeld = false;
+      return;
+    }
+
+    if (event.key === 'Control') {
+      this.clearCtrlHoldTimer();
+      this.setCheatSheetVisible(false);
     }
   };
 
   private readonly handleBlur = (): void => {
+    this.clearCtrlHoldTimer();
+    this.clearPendingChord();
+    this.setCheatSheetVisible(false);
     const wasHeld = this.isLassoHeld();
     this.f13Held = false;
     this.barrelLassoHeld = false;
