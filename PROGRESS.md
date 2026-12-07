@@ -4,12 +4,12 @@ The agent's working memory. Read at the start of every session and every phase; 
 
 ## Current state
 
-| Field             | Value                                                         |
-| ----------------- | ------------------------------------------------------------- |
-| Current phase     | P1 · Database and shell                                       |
-| Current task      | Automated checks passed — pushing to CI and merging `p1-done` |
-| Last green commit | `phase/p1-database-shell`                                     |
-| Last updated      | 2026-12-08                                                    |
+| Field             | Value                                              |
+| ----------------- | -------------------------------------------------- |
+| Current phase     | P2 · Typed editor                                  |
+| Current task      | P2.1 Editor dependencies and template IPC contract |
+| Last green commit | `183b7e7` (`P1: merge phase/p1-database-shell`)    |
+| Last updated      | 2026-12-08                                         |
 
 ## Phase status
 
@@ -17,13 +17,22 @@ The agent's working memory. Read at the start of every session and every phase; 
 | --------------------------------- | ----------------------- | ------------------------------------------------------------- | --------------------- | --------- |
 | P0 · Pen and GPU spike            | Automated checks passed | Passed (`wasm`, `build`, `lint`, `test`, `bench`, `ui-check`) | `PENDING` (`H1`–`H5`) | `p0-done` |
 | P1 · Database and shell           | Automated checks passed | Passed (`wasm`, `build`, `lint`, `test`, `ui-check`)          | `PENDING` (`H6`–`H7`) | `p1-done` |
-| P2 · Typed editor                 | Not started             | —                                                             | —                     | —         |
+| P2 · Typed editor                 | In progress             | —                                                             | —                     | —         |
 | P3 · Ink engine and writing strip | Not started             | —                                                             | —                     | —         |
 | P4 · Free-draw mode               | Not started             | —                                                             | —                     | —         |
 | P5 · Find everything              | Not started             | —                                                             | —                     | —         |
 | P6 · Polish and export            | Not started             | —                                                             | —                     | —         |
 
 Status values: Not started · In progress · Automated checks passed · Done (human checks passed) · Blocked.
+
+## P2 Task List
+
+| Task                                                                                                                                                                                                                                          | Track              | Requirement IDs                             | Proving test / check                                                                                | Status  |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------- |
+| P2.1 Install Tiptap 3, CodeMirror 6, highlight.js, cmdk & template IPC contract                                                                                                                                                               | Orchestrator       | `PG-03`, `BL-01`, `BL-02`                   | `pnpm --filter sumi build` + `pnpm lint`                                                            | Done    |
+| P2.2 Backend template CRUD (`list_templates`, `upsert_template`, `delete_template`), ULID template instantiation & initial headings                                                                                                           | B (`src-tauri/**`) | `PG-03`, `SZ-04`                            | `cargo test -p sumi` (`db_tests.rs`)                                                                | Pending |
+| P2.3 Language detection (`highlight.js/lib/core` + VS Code clipboard hint) & Tiptap 3 schema (`paragraph` levels 0-3, CodeMirror `codeBlock` >25 line collapse, `callout`, `toggle`, `divider`, `sketch`, `UniqueBlockId`, block move/delete) | C (`app/**`)       | `SZ-01`–`SZ-04`, `BL-01`–`BL-07`            | `vitest run` (`languageDetect.test.ts`, `editorBlocks.test.tsx`)                                    | Pending |
+| P2.4 Central command registry, `keymap.default.json`, `Ctrl+Shift+A` callout chord, `cmdk` Command Palette, hold-`Ctrl` Cheat Sheet, Template Picker/Editor, and `RegisterPage` Tiptap integration                                            | C (`app/**`)       | `PG-03`, `NV-04`, `NV-09`, `BL-05`, `IN-01` | `vitest run` (`commandsAndOverlays.test.tsx`, `registerPage.test.tsx`) + Chrome DevTools inspection | Pending |
 
 ## P1 Task List
 

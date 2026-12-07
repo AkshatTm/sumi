@@ -136,3 +136,9 @@ export interface DbStatus {
   lastBackupAt: number | null;
   backupCount: number;
 }
+
+export interface TemplateRecord {
+  id: string;
+  name: string;
+  docJson: string;
+}
