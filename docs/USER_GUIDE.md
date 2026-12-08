@@ -132,7 +132,7 @@ Fonts are set per notebook with **Notebook Settings: Fonts** (`Ctrl+Alt+,`). Pag
 ## Backups and data location
 
 - Notes live in a single SQLite file, `C:\LocalNotes\sumi.db` by default. If `C:\LocalNotes` cannot be written, Sumi uses its configuration folder instead.
-- Change the folder from the welcome tour or from the sidebar's storage controls. The choice is remembered.
+- Change the folder from the welcome tour: open it with `Ctrl+Alt+/` and use **Change folder** on the "Where your notes live" step. The choice is remembered.
 - Once a day Sumi makes an online backup in a `backups` folder next to the database and keeps the 14 most recent copies.
 - To restore manually, close Sumi and copy a backup file over `sumi.db`.
 - Everything stays on your PC. There are no accounts, cloud sync or network calls.
