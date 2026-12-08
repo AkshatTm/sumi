@@ -49,3 +49,9 @@ Spec: `docs/PRD.md` §8.12 (UX, PN, CB, TY, NZ, QL IDs). Reference screenshots `
 - `wasm-pack` flag order: `--dev`/`--target web --out-dir` before `crates/ink-core`, `--features wasm` after it.
 - Useful commands: `pnpm wasm`, `pnpm --filter sumi build`, `pnpm lint`, `pnpm test`, `cargo test -p sumi recognition_spike -- --nocapture`.
 - Failures that repeat three times go in `error.md` and `PROGRESS.md` Blockers.
+
+## Resume here (usage limit hit, 2026-12-08)
+
+- Branch `phase/p7-onenote-ux`: P7 waves 1 and 2 committed (`c4cd45d`), logo/icons (`be4136e`), CI recognition-spike guard (`3bac8b3`), release docs committed with this note. All local checks were green at `c4cd45d` (Vitest 155/155, all Rust suites).
+- Uncommitted, possibly unfinished subagent work in the tree: release config (`tauri.conf.json` bundle → NSIS, version 1.0.0, `src-tauri/installer/**`, `.github/workflows/release.yml`) and first-run welcome tour (`app/src/onboarding/**`, `help.welcome` `Ctrl+Alt+/`). Verify with `pnpm lint`, `pnpm test`, `pnpm build` before committing; `WelcomeTour.tsx:285` had a biome a11y error.
+- Not done: visual review of every screen in Chrome (`pnpm --filter sumi dev`, http://localhost:1420) with fixes; merge to `main`, tag `p7-done` and `v1.0.0` (pushing the tag runs the release workflow and publishes the installer); confirm the README name (LICENSE says "Akshat Tomar") and installer path.
