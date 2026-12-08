@@ -4,6 +4,11 @@ import {
   executeCommand,
   pasteCodeIntoEditor,
 } from './app/commands';
+import { HistoryModal } from './components/HistoryModal';
+import { PageLinkModal } from './components/PageLinkModal';
+import { QuickSwitcher } from './components/QuickSwitcher';
+import { SearchModal } from './components/SearchModal';
+import { TocModal } from './components/TocModal';
 import { FixtureRecorder } from './dev/FixtureRecorder';
 import { PenTestPage } from './dev/PenTestPage';
 import {
@@ -72,10 +77,32 @@ export function App() {
   const templatePickerOpen = useEditorUiStore(
     (state) => state.templatePickerOpen,
   );
+  const quickSwitcherOpen = useEditorUiStore(
+    (state) => state.quickSwitcherOpen,
+  );
+  const searchModalOpen = useEditorUiStore((state) => state.searchModalOpen);
+  const tocModalOpen = useEditorUiStore((state) => state.tocModalOpen);
+  const pageLinkModalOpen = useEditorUiStore(
+    (state) => state.pageLinkModalOpen,
+  );
+  const historyModalOpen = useEditorUiStore((state) => state.historyModalOpen);
   const cheatSheetOpen = useEditorUiStore((state) => state.cheatSheetOpen);
   const setPaletteOpen = useEditorUiStore((state) => state.setPaletteOpen);
   const setTemplatePickerOpen = useEditorUiStore(
     (state) => state.setTemplatePickerOpen,
+  );
+  const setQuickSwitcherOpen = useEditorUiStore(
+    (state) => state.setQuickSwitcherOpen,
+  );
+  const setSearchModalOpen = useEditorUiStore(
+    (state) => state.setSearchModalOpen,
+  );
+  const setTocModalOpen = useEditorUiStore((state) => state.setTocModalOpen);
+  const setPageLinkModalOpen = useEditorUiStore(
+    (state) => state.setPageLinkModalOpen,
+  );
+  const setHistoryModalOpen = useEditorUiStore(
+    (state) => state.setHistoryModalOpen,
   );
   const calibrationModalOpen = useSettingsStore(
     (state) => state.calibrationModalOpen,
@@ -121,6 +148,15 @@ export function App() {
     };
   }, []);
 
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      void usePageStore.getState().savePeriodicCheckpoint();
+    }, 300_000);
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, []);
+
   const createAndOpenNewPage = useCallback(async () => {
     const sectionId = await useTreeStore.getState().ensureDefaultSection();
     const pageId = await useTreeStore
@@ -154,15 +190,30 @@ export function App() {
     await pasteCodeIntoEditor(editor);
   }, []);
 
+  const anyModalOpen =
+    paletteOpen ||
+    templatePickerOpen ||
+    quickSwitcherOpen ||
+    searchModalOpen ||
+    tocModalOpen ||
+    pageLinkModalOpen ||
+    historyModalOpen ||
+    calibrationModalOpen;
+
   const commandContext = useMemo<CommandContext>(
     () => ({
       editor: activeEditor,
-      overlayOpen: paletteOpen || templatePickerOpen || calibrationModalOpen,
-      openPalette: () => {
-        setTemplatePickerOpen(false);
-        setPaletteOpen(!paletteOpen);
-      },
+      overlayOpen: anyModalOpen,
+      openPalette: () => useEditorUiStore.getState().togglePalette(),
       closePalette: () => setPaletteOpen(false),
+      openQuickSwitcher: () =>
+        useEditorUiStore.getState().toggleQuickSwitcher(),
+      openSearchModal: () => useEditorUiStore.getState().toggleSearchModal(),
+      openFindOnPage: () => useEditorUiStore.getState().openFindBar(),
+      openTocModal: () => useEditorUiStore.getState().toggleTocModal(),
+      openPageLinkModal: () =>
+        useEditorUiStore.getState().togglePageLinkModal(),
+      openHistoryModal: () => useEditorUiStore.getState().toggleHistoryModal(),
       openTemplatePicker: () => {
         setPaletteOpen(false);
         setTemplatePickerOpen(true);
@@ -173,9 +224,7 @@ export function App() {
     }),
     [
       activeEditor,
-      paletteOpen,
-      templatePickerOpen,
-      calibrationModalOpen,
+      anyModalOpen,
       setPaletteOpen,
       setTemplatePickerOpen,
       createAndOpenNewPage,
@@ -195,12 +244,22 @@ export function App() {
       return {
         editor: uiState.activeEditor,
         overlayOpen:
-          uiState.paletteOpen || uiState.templatePickerOpen || calibOpen,
-        openPalette: () => {
-          uiState.setTemplatePickerOpen(false);
-          uiState.togglePalette();
-        },
+          uiState.paletteOpen ||
+          uiState.templatePickerOpen ||
+          uiState.quickSwitcherOpen ||
+          uiState.searchModalOpen ||
+          uiState.tocModalOpen ||
+          uiState.pageLinkModalOpen ||
+          uiState.historyModalOpen ||
+          calibOpen,
+        openPalette: () => uiState.togglePalette(),
         closePalette: () => uiState.setPaletteOpen(false),
+        openQuickSwitcher: () => uiState.toggleQuickSwitcher(),
+        openSearchModal: () => uiState.toggleSearchModal(),
+        openFindOnPage: () => uiState.openFindBar(),
+        openTocModal: () => uiState.toggleTocModal(),
+        openPageLinkModal: () => uiState.togglePageLinkModal(),
+        openHistoryModal: () => uiState.toggleHistoryModal(),
         openTemplatePicker: () => {
           uiState.setPaletteOpen(false);
           uiState.setTemplatePickerOpen(true);
@@ -527,6 +586,23 @@ export function App() {
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         commandContext={commandContext}
+      />
+      <QuickSwitcher
+        open={quickSwitcherOpen}
+        onClose={() => setQuickSwitcherOpen(false)}
+      />
+      <SearchModal
+        open={searchModalOpen}
+        onClose={() => setSearchModalOpen(false)}
+      />
+      <TocModal open={tocModalOpen} onClose={() => setTocModalOpen(false)} />
+      <PageLinkModal
+        open={pageLinkModalOpen}
+        onClose={() => setPageLinkModalOpen(false)}
+      />
+      <HistoryModal
+        open={historyModalOpen}
+        onClose={() => setHistoryModalOpen(false)}
       />
       <TemplatePicker
         open={templatePickerOpen}

@@ -8,6 +8,7 @@ import {
   getPage,
   listTemplates,
   restoreLatestBackup,
+  restoreVersion,
   savePage,
   upsertTemplate,
 } from '../ipc/client';
@@ -324,6 +325,7 @@ export interface PageState {
   templates: TemplateRecord[];
   loading: boolean;
   lastPageOpenMs: number | null;
+  dirtySinceCheckpoint: boolean;
   openPage: (id: string | null) => Promise<void>;
   flushSave: () => Promise<void>;
   updateTitle: (title: string) => void;
@@ -337,6 +339,9 @@ export interface PageState {
     title?: string,
   ) => Promise<string>;
   createCheckpoint: (label?: string) => Promise<number | null>;
+  savePeriodicCheckpoint: () => Promise<number | null>;
+  restorePageVersion: (versionId: number) => Promise<PageData | null>;
+  refreshActiveRecognition: () => Promise<void>;
   dismissCheckpointNotice: () => void;
   clearSaveError: () => void;
   zoomIn: () => void;
@@ -350,6 +355,82 @@ export interface PageState {
 }
 
 let openSeq = 0;
+
+async function decodeAndLoadPage(
+  page: PageData,
+  seq: number,
+  setState: (partial: Partial<PageState>) => void,
+): Promise<boolean> {
+  const decodeStart = performance.now();
+  const strokeWidths = useSettingsStore.getState().strokeWidths;
+  const { sketchRevs, blockSketchRevs } = collectDocSketchReferences(
+    page.docJson,
+  );
+  const [decodedWords, decodedSketches] = await Promise.all([
+    page.inkWords.length > 0
+      ? Promise.all(
+          page.inkWords.map(async (record): Promise<InkWordCacheEntry> => {
+            const level = clampSizeLevel(record.sizeLevel);
+            const strokeWidth = strokeWidths[level];
+            const svgPath = await outlineFromEncoded(
+              record.strokes,
+              strokeWidth,
+            );
+            return {
+              id: record.id,
+              pageId: record.pageId,
+              sizeLevel: level,
+              color: clampInkColor(record.color),
+              width: record.width,
+              height: record.height,
+              baseline: record.baseline,
+              strokesBytes: [...record.strokes],
+              rawStrokesBytes: [...record.rawStrokes],
+              svgPath,
+              recognizedText: record.recognizedText,
+            };
+          }),
+        )
+      : Promise.resolve<InkWordCacheEntry[]>([]),
+    page.sketches.length > 0
+      ? Promise.all(
+          page.sketches.map(async (record): Promise<SketchCacheEntry> => {
+            const strokes = await decodeSketchStrokes(record.strokes);
+            const rev =
+              record.anchorBlock === 'self'
+                ? (sketchRevs.get(record.id) ?? 1)
+                : (blockSketchRevs.get(record.anchorBlock) ?? 1);
+            return {
+              id: record.id,
+              pageId: record.pageId,
+              anchorBlock: record.anchorBlock,
+              heightLines: record.heightLines,
+              rev,
+              strokes,
+            };
+          }),
+        )
+      : Promise.resolve<SketchCacheEntry[]>([]),
+  ]);
+  const openDurationMs = performance.now() - decodeStart;
+  if (seq !== openSeq) {
+    return false;
+  }
+  recordOpenBatchTiming(openDurationMs);
+  useInkStore
+    .getState()
+    .loadPageInk(page.id, decodedWords, page.sketches, decodedSketches);
+  saveQueue.reset(page.id, page.rev);
+  setState({
+    activePage: page,
+    saveStatus: 'saved',
+    saveError: null,
+    loading: false,
+    lastPageOpenMs: openDurationMs,
+    dirtySinceCheckpoint: false,
+  });
+  return true;
+}
 
 const saveQueue = new SaveQueue({
   debounceMs: 300,
@@ -408,15 +489,21 @@ export const usePageStore = create<PageState>((set, get) => ({
   templates: [],
   loading: false,
   lastPageOpenMs: null,
+  dirtySinceCheckpoint: false,
 
   openPage: async (id) => {
     const seq = ++openSeq;
     const current = get().activePage;
+    const shouldAutoCheckpoint = get().dirtySinceCheckpoint;
     if (current !== null && current.id !== id) {
       try {
         await saveQueue.flush();
       } catch {
         set({ saveStatus: 'error' });
+      }
+      if (shouldAutoCheckpoint) {
+        set({ dirtySinceCheckpoint: false });
+        void checkpoint(current.id, 'Auto checkpoint').catch(() => undefined);
       }
     }
 
@@ -433,6 +520,7 @@ export const usePageStore = create<PageState>((set, get) => ({
         saveError: null,
         loading: false,
         lastPageOpenMs: null,
+        dirtySinceCheckpoint: false,
       });
       return;
     }
@@ -443,73 +531,7 @@ export const usePageStore = create<PageState>((set, get) => ({
       if (seq !== openSeq) {
         return;
       }
-      const decodeStart = performance.now();
-      const strokeWidths = useSettingsStore.getState().strokeWidths;
-      const { sketchRevs, blockSketchRevs } = collectDocSketchReferences(
-        page.docJson,
-      );
-      const [decodedWords, decodedSketches] = await Promise.all([
-        page.inkWords.length > 0
-          ? Promise.all(
-              page.inkWords.map(async (record): Promise<InkWordCacheEntry> => {
-                const level = clampSizeLevel(record.sizeLevel);
-                const strokeWidth = strokeWidths[level];
-                const svgPath = await outlineFromEncoded(
-                  record.strokes,
-                  strokeWidth,
-                );
-                return {
-                  id: record.id,
-                  pageId: record.pageId,
-                  sizeLevel: level,
-                  color: clampInkColor(record.color),
-                  width: record.width,
-                  height: record.height,
-                  baseline: record.baseline,
-                  strokesBytes: [...record.strokes],
-                  rawStrokesBytes: [...record.rawStrokes],
-                  svgPath,
-                  recognizedText: record.recognizedText,
-                };
-              }),
-            )
-          : Promise.resolve<InkWordCacheEntry[]>([]),
-        page.sketches.length > 0
-          ? Promise.all(
-              page.sketches.map(async (record): Promise<SketchCacheEntry> => {
-                const strokes = await decodeSketchStrokes(record.strokes);
-                const rev =
-                  record.anchorBlock === 'self'
-                    ? (sketchRevs.get(record.id) ?? 1)
-                    : (blockSketchRevs.get(record.anchorBlock) ?? 1);
-                return {
-                  id: record.id,
-                  pageId: record.pageId,
-                  anchorBlock: record.anchorBlock,
-                  heightLines: record.heightLines,
-                  rev,
-                  strokes,
-                };
-              }),
-            )
-          : Promise.resolve<SketchCacheEntry[]>([]),
-      ]);
-      const openDurationMs = performance.now() - decodeStart;
-      if (seq !== openSeq) {
-        return;
-      }
-      recordOpenBatchTiming(openDurationMs);
-      useInkStore
-        .getState()
-        .loadPageInk(page.id, decodedWords, page.sketches, decodedSketches);
-      saveQueue.reset(page.id, page.rev);
-      set({
-        activePage: page,
-        saveStatus: 'saved',
-        saveError: null,
-        loading: false,
-        lastPageOpenMs: openDurationMs,
-      });
+      await decodeAndLoadPage(page, seq, set);
     } catch (error) {
       if (seq !== openSeq) {
         return;
@@ -535,6 +557,7 @@ export const usePageStore = create<PageState>((set, get) => ({
         ...activePage,
         title,
       },
+      dirtySinceCheckpoint: true,
     });
     useTreeStore.getState().updatePageTitleLocal(activePage.id, title);
     const { inkUpserts, inkDeletes } = collectInkSyncDelta(
@@ -568,6 +591,7 @@ export const usePageStore = create<PageState>((set, get) => ({
         ...activePage,
         docJson,
       },
+      dirtySinceCheckpoint: true,
     });
     const { inkUpserts, inkDeletes } = collectInkSyncDelta(
       docJson,
@@ -599,6 +623,7 @@ export const usePageStore = create<PageState>((set, get) => ({
         ...activePage,
         docJson,
       },
+      dirtySinceCheckpoint: true,
     });
     const { inkUpserts, inkDeletes } = collectInkSyncDelta(
       docJson,
@@ -656,11 +681,69 @@ export const usePageStore = create<PageState>((set, get) => ({
     await saveQueue.flush();
     const versionId = await checkpoint(activePage.id, label ?? null);
     set({
+      dirtySinceCheckpoint: false,
       checkpointNotice: label
         ? `Checkpoint "${label}" saved`
         : 'Checkpoint saved',
     });
     return versionId;
+  },
+
+  savePeriodicCheckpoint: async () => {
+    const activePage = get().activePage;
+    if (!activePage || !get().dirtySinceCheckpoint) {
+      return null;
+    }
+    try {
+      await saveQueue.flush();
+      set({ dirtySinceCheckpoint: false });
+      return await checkpoint(activePage.id, 'Periodic checkpoint');
+    } catch {
+      return null;
+    }
+  },
+
+  restorePageVersion: async (versionId) => {
+    const seq = ++openSeq;
+    try {
+      await saveQueue.flush();
+    } catch {
+      set({ saveStatus: 'error' });
+    }
+    const restored = await restoreVersion(versionId);
+    if (seq !== openSeq) {
+      return null;
+    }
+    const loaded = await decodeAndLoadPage(restored, seq, set);
+    if (!loaded) {
+      return null;
+    }
+    await useTreeStore.getState().loadTree();
+    set({ checkpointNotice: 'Version restored' });
+    return restored;
+  },
+
+  refreshActiveRecognition: async () => {
+    const activePage = get().activePage;
+    if (!activePage) {
+      return;
+    }
+    const latest = await getPage(activePage.id);
+    if (get().activePage?.id !== latest.id) {
+      return;
+    }
+    useInkStore.getState().applyRecognizedTexts(latest.inkWords);
+    set((state) => {
+      if (!state.activePage || state.activePage.id !== latest.id) {
+        return state;
+      }
+      return {
+        activePage: {
+          ...state.activePage,
+          inkWords: latest.inkWords,
+        },
+      };
+    });
   },
 
   dismissCheckpointNotice: () => set({ checkpointNotice: null }),
@@ -725,6 +808,7 @@ export const usePageStore = create<PageState>((set, get) => ({
       templates: [],
       loading: false,
       lastPageOpenMs: null,
+      dirtySinceCheckpoint: false,
     });
   },
 }));

@@ -1,4 +1,6 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, UNIX_EPOCH};
 
 use rusqlite::backup::Backup;
@@ -7,6 +9,13 @@ use rusqlite::Connection;
 use crate::db::time::{format_utc_date, now_unix_ms, parse_utc_date_start_ms, MS_PER_DAY};
 use crate::db::{sidecar_path, verify_backup_file, AppState, Database};
 use crate::error::BackendError;
+use crate::recognition::{self, RecognitionOutcome};
+
+const RECOGNITION_BATCH_SIZE: usize = 32;
+const RECOGNITION_DEBOUNCE: Duration = Duration::from_millis(1500);
+
+static RECOGNITION_SCHEDULED: AtomicBool = AtomicBool::new(false);
+static RECOGNITION_PASS_LOCK: Mutex<()> = Mutex::new(());
 
 const MAX_BACKUPS: usize = 14;
 const BACKUP_INTERVAL_SECS: u64 = 86_400;
@@ -176,7 +185,61 @@ pub fn run_startup_maintenance(state: &AppState) {
     }
 }
 
+fn recognize_pending_batch(
+    state: &AppState,
+    page_id: Option<&str>,
+) -> Result<Option<u32>, BackendError> {
+    let pending = state.with_db(|db| db.list_pending_ink_words(page_id, RECOGNITION_BATCH_SIZE))?;
+    if pending.is_empty() {
+        return Ok(None);
+    }
+    let mut updates = Vec::with_capacity(pending.len());
+    for word in pending {
+        let text = match recognition::recognize_blob(&word.strokes) {
+            Ok(RecognitionOutcome::Recognized(text)) => text,
+            Ok(RecognitionOutcome::Empty) | Err(_) => String::new(),
+            Ok(RecognitionOutcome::Unavailable(_)) => return Ok(None),
+        };
+        updates.push((word.id, word.page_id, word.strokes, text));
+    }
+    let applied = state.with_db(|db| db.apply_recognized_ink_batch(&updates))?;
+    Ok(Some(applied))
+}
+
+pub fn run_recognition_pass(state: &AppState, page_id: Option<&str>) -> u32 {
+    let Ok(_guard) = RECOGNITION_PASS_LOCK.lock() else {
+        return 0;
+    };
+    let mut total = 0u32;
+    loop {
+        match recognize_pending_batch(state, page_id) {
+            Ok(Some(applied)) if applied > 0 => total += applied,
+            Ok(_) => break,
+            Err(err) => {
+                tracing::error!(error = %err, "recognition job failed");
+                break;
+            }
+        }
+    }
+    total
+}
+
+pub fn schedule_recognition(state: AppState) {
+    if RECOGNITION_SCHEDULED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(RECOGNITION_DEBOUNCE).await;
+        RECOGNITION_SCHEDULED.store(false, Ordering::SeqCst);
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            run_recognition_pass(&state, None);
+        })
+        .await;
+    });
+}
+
 pub fn start_background_jobs(state: AppState) {
+    schedule_recognition(state.clone());
     tauri::async_runtime::spawn(async move {
         let startup_state = state.clone();
         let _ = tauri::async_runtime::spawn_blocking(move || {

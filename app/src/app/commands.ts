@@ -17,6 +17,7 @@ import {
   parseVsCodeClipboardMode,
 } from '../editor/languageDetect';
 import { getStripControl } from '../input/stripSurfaceBridge';
+import { useEditorUiStore } from '../stores/editorUiStore';
 import { useInkStore } from '../stores/inkStore';
 import { useModeStore } from '../stores/modeStore';
 import { usePageStore } from '../stores/pageStore';
@@ -50,6 +51,12 @@ export interface CommandContext {
   overlayOpen: boolean;
   openPalette: () => void;
   closePalette: () => void;
+  openQuickSwitcher: () => void;
+  openSearchModal: () => void;
+  openFindOnPage: () => void;
+  openTocModal: () => void;
+  openPageLinkModal: () => void;
+  openHistoryModal: () => void;
   openTemplatePicker: () => void;
   createNewPage: () => Promise<void>;
   navigatePage: (delta: -1 | 1) => Promise<void>;
@@ -227,8 +234,44 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     title: 'Quick Switcher',
     category: 'Navigation',
     shortcut: shortcutFor('nav.quickSwitcher'),
-    keywords: ['page', 'jump'],
-    run: (ctx) => ctx.openPalette(),
+    keywords: ['page', 'jump', 'switch'],
+    run: (ctx) => ctx.openQuickSwitcher(),
+  },
+  {
+    id: 'nav.findOnPage',
+    title: 'Find on Page',
+    category: 'Navigation',
+    shortcut: shortcutFor('nav.findOnPage'),
+    keywords: ['find', 'search', 'page'],
+    when: () => usePageStore.getState().activePage !== null,
+    run: (ctx) => ctx.openFindOnPage(),
+  },
+  {
+    id: 'nav.searchAll',
+    title: 'Search All Notebooks',
+    category: 'Navigation',
+    shortcut: shortcutFor('nav.searchAll'),
+    keywords: ['search', 'notebooks', 'callout', 'handwriting', 'ink'],
+    run: (ctx) => ctx.openSearchModal(),
+  },
+  {
+    id: 'nav.toc',
+    title: 'Table of Contents',
+    category: 'Navigation',
+    shortcut: shortcutFor('nav.toc'),
+    keywords: ['toc', 'headings', 'outline', 'jump'],
+    when: () => usePageStore.getState().activePage !== null,
+    run: (ctx) => ctx.openTocModal(),
+  },
+  {
+    id: 'nav.insertPageLink',
+    title: 'Insert Page Link',
+    category: 'Navigation',
+    shortcut: shortcutFor('nav.insertPageLink'),
+    keywords: ['link', 'backlink', 'page', 'reference'],
+    when: (ctx) =>
+      ctx.editor !== null && usePageStore.getState().activePage !== null,
+    run: (ctx) => ctx.openPageLinkModal(),
   },
   {
     id: 'view.toggleSidebar',
@@ -432,7 +475,9 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     shortcut: shortcutFor('strip.clear'),
     keywords: ['clear', 'strip', 'escape'],
     when: (ctx) =>
-      !ctx.overlayOpen && (getStripControl()?.hasStrokes() ?? false),
+      !ctx.overlayOpen &&
+      !useEditorUiStore.getState().findBarOpen &&
+      (getStripControl()?.hasStrokes() ?? false),
     run: () => {
       getStripControl()?.clear();
     },
@@ -589,6 +634,15 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     shortcut: shortcutFor('page.checkpoint'),
     keywords: ['save', 'version'],
     run: () => usePageStore.getState().createCheckpoint(),
+  },
+  {
+    id: 'page.history',
+    title: 'Version History',
+    category: 'Page',
+    shortcut: shortcutFor('page.history'),
+    keywords: ['versions', 'history', 'restore', 'checkpoint'],
+    when: () => usePageStore.getState().activePage !== null,
+    run: (ctx) => ctx.openHistoryModal(),
   },
   {
     id: 'mode.toggleDraw',

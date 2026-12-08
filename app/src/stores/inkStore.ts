@@ -91,6 +91,7 @@ export interface InkState {
   setLassoedSketchSelection: (selection: LassoedSketchSelection | null) => void;
   setCopiedSketchStrokes: (strokes: SketchStrokeData[]) => void;
   getWord: (id: string) => InkWordCacheEntry | undefined;
+  applyRecognizedTexts: (records: readonly InkWordRecord[]) => void;
   reset: () => void;
 }
 
@@ -599,6 +600,29 @@ export const useInkStore = create<InkState>((set, get) => ({
     set({ copiedSketchStrokes: cloneSketchStrokes(strokes) }),
 
   getWord: (id) => get().words.get(id),
+
+  applyRecognizedTexts: (records) => {
+    if (records.length === 0) {
+      return;
+    }
+    set((state) => {
+      let nextWords: Map<string, InkWordCacheEntry> | null = null;
+      for (const record of records) {
+        const existing = state.words.get(record.id);
+        if (!existing || existing.recognizedText === record.recognizedText) {
+          continue;
+        }
+        if (!nextWords) {
+          nextWords = new Map(state.words);
+        }
+        nextWords.set(record.id, {
+          ...existing,
+          recognizedText: record.recognizedText,
+        });
+      }
+      return nextWords ? { words: nextWords } : state;
+    });
+  },
 
   reset: () =>
     set({

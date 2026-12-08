@@ -6,10 +6,12 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::db::models::{
-    DbStatus, NodeKind, PageData, PageVersionSummary, SavePagePayload, TemplateRecord, TreeResponse,
+    BacklinkSummary, DbStatus, NodeKind, PageData, PageVersionSummary, RecognitionStatus,
+    SavePagePayload, SearchHit, TemplateRecord, TreeResponse,
 };
 use crate::db::AppState;
 use crate::error::BackendError;
+use crate::{jobs, recognition};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -199,7 +201,55 @@ pub async fn save_page(
     payload: SavePagePayload,
 ) -> Result<i64, String> {
     let app_state = state.inner().clone();
-    run_blocking(move || app_state.with_db(|db| db.save_page(payload))).await
+    let recognition_state = app_state.clone();
+    let revision = run_blocking(move || app_state.with_db(|db| db.save_page(payload))).await?;
+    jobs::schedule_recognition(recognition_state);
+    Ok(revision)
+}
+
+#[tauri::command]
+pub async fn search(
+    state: State<'_, AppState>,
+    query: String,
+    callout_kind: Option<String>,
+) -> Result<Vec<SearchHit>, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || app_state.with_db(|db| db.search(&query, callout_kind.as_deref()))).await
+}
+
+#[tauri::command]
+pub async fn list_backlinks(
+    state: State<'_, AppState>,
+    page_id: String,
+) -> Result<Vec<BacklinkSummary>, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || app_state.with_db(|db| db.list_backlinks(&page_id))).await
+}
+
+#[tauri::command]
+pub async fn get_recognition_status(
+    state: State<'_, AppState>,
+) -> Result<RecognitionStatus, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || {
+        let pending_count = app_state.with_db(|db| db.count_pending_ink_words())?;
+        let (available, message) = recognition::check_recognition_availability();
+        Ok(RecognitionStatus {
+            available,
+            pending_count,
+            message,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn trigger_recognition_now(
+    state: State<'_, AppState>,
+    page_id: Option<String>,
+) -> Result<u32, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || Ok(jobs::run_recognition_pass(&app_state, page_id.as_deref()))).await
 }
 
 #[tauri::command]

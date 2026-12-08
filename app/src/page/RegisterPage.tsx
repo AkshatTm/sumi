@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { FindOnPageBar } from '../components/FindOnPageBar';
+import { scrollElementIntoViewSafe } from '../components/pageCatalog';
 import { FreeDrawOverlay } from '../draw/FreeDrawOverlay';
 import { ParagraphAnchoredOverlays } from '../draw/ParagraphAnchoredOverlays';
 import {
@@ -9,12 +11,15 @@ import {
   deleteInkWordsByIds,
   selectInkWordsByIds,
 } from '../editor/extensions/BlockActions';
+import { extractPageIdFromLinkHref } from '../editor/extensions/PageLinkMark';
 import { SumiEditor } from '../editor/SumiEditor';
 import {
   type StripSurfaceHandler,
   setActivePagePanHandler,
   setActivePageSurface,
 } from '../input/stripSurfaceBridge';
+import { listBacklinks } from '../ipc/client';
+import type { BacklinkSummary } from '../ipc/types';
 import { useEditorUiStore } from '../stores/editorUiStore';
 import { type EffectivePenMode, useModeStore } from '../stores/modeStore';
 import { usePageStore } from '../stores/pageStore';
@@ -238,6 +243,15 @@ export function RegisterPage() {
 
   const setActiveEditor = useEditorUiStore((state) => state.setActiveEditor);
   const chordState = useEditorUiStore((state) => state.chordState);
+  const highlightedBlockId = useEditorUiStore(
+    (state) => state.highlightedBlockId,
+  );
+  const setHighlightedBlockId = useEditorUiStore(
+    (state) => state.setHighlightedBlockId,
+  );
+
+  const [backlinks, setBacklinks] = useState<BacklinkSummary[]>([]);
+  const backlinkPenRef = useRef(false);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -403,6 +417,106 @@ export function RegisterPage() {
     };
   }, []);
 
+  const activePageId = activePage?.id ?? null;
+  const activePageRev = activePage?.rev ?? 0;
+  const hasActivePage = activePageId !== null;
+
+  useEffect(() => {
+    const bodyEl = bodyRef.current;
+    if (!hasActivePage || !bodyEl) {
+      return;
+    }
+    let lastPointerWasPen = false;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      lastPointerWasPen = event.pointerType === 'pen';
+    };
+
+    const handleClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        return;
+      }
+      const linkEl = target.closest(
+        'a[data-sumi-page-link="true"], a.sumi-page-link',
+      );
+      if (!linkEl) {
+        return;
+      }
+      event.preventDefault();
+      const clickPointerType =
+        'pointerType' in event
+          ? String(
+              (event as unknown as { pointerType?: unknown }).pointerType ?? '',
+            )
+          : '';
+      if (lastPointerWasPen || clickPointerType === 'pen') {
+        lastPointerWasPen = false;
+        return;
+      }
+      const rawPageId = linkEl.getAttribute('data-page-id') ?? '';
+      const targetPageId =
+        rawPageId.trim().length > 0
+          ? rawPageId.trim()
+          : extractPageIdFromLinkHref(linkEl.getAttribute('href'));
+      if (targetPageId.length > 0) {
+        void usePageStore.getState().openPage(targetPageId);
+      }
+    };
+
+    bodyEl.addEventListener('pointerdown', handlePointerDown, true);
+    bodyEl.addEventListener('click', handleClick);
+    return () => {
+      bodyEl.removeEventListener('pointerdown', handlePointerDown, true);
+      bodyEl.removeEventListener('click', handleClick);
+    };
+  }, [hasActivePage]);
+
+  useEffect(() => {
+    if (!activePageId) {
+      setBacklinks([]);
+      return;
+    }
+    let active = true;
+    void activePageRev;
+    void listBacklinks(activePageId)
+      .then((items) => {
+        if (active && usePageStore.getState().activePage?.id === activePageId) {
+          setBacklinks(items);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setBacklinks([]);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [activePageId, activePageRev]);
+
+  useEffect(() => {
+    if (!highlightedBlockId || !hasActivePage || !bodyRef.current) {
+      return;
+    }
+    const targetEl = bodyRef.current.querySelector<HTMLElement>(
+      `[data-block-id="${highlightedBlockId}"]`,
+    );
+    if (!targetEl) {
+      return;
+    }
+    targetEl.setAttribute('data-sumi-block-highlight', 'true');
+    scrollElementIntoViewSafe(targetEl);
+    const timer = window.setTimeout(() => {
+      targetEl.removeAttribute('data-sumi-block-highlight');
+      setHighlightedBlockId(null);
+    }, 1600);
+    return () => {
+      targetEl.removeAttribute('data-sumi-block-highlight');
+      window.clearTimeout(timer);
+    };
+  }, [highlightedBlockId, hasActivePage, setHighlightedBlockId]);
+
   const hasIntegrityWarning = dbStatus !== null && !dbStatus.integrityOk;
   const showCalibrationBanner =
     activePage !== null &&
@@ -542,6 +656,7 @@ export function RegisterPage() {
       )}
 
       <div className="relative flex-1 min-h-0 flex flex-col">
+        {activePage !== null && <FindOnPageBar />}
         <div
           ref={viewportRef}
           data-testid="register-scroll-viewport"
@@ -690,6 +805,63 @@ export function RegisterPage() {
                   bodyRef={bodyRef}
                 />
               </div>
+
+              <section
+                data-testid="page-backlinks-footer"
+                aria-label="Backlinks"
+                className="mt-8 pt-4 border-t border-[var(--line)] flex flex-col gap-2"
+              >
+                <span className="text-[12px] text-[var(--text-muted)]">
+                  Backlinks
+                  {backlinks.length > 0 ? ` (${backlinks.length})` : ''}
+                </span>
+                {backlinks.length === 0 ? (
+                  <span
+                    data-testid="page-backlinks-empty"
+                    className="text-[12px] text-[var(--text-faint)]"
+                  >
+                    No pages link here yet.
+                  </span>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {backlinks.map((link) => (
+                      <button
+                        key={link.pageId}
+                        type="button"
+                        data-testid={`backlink-item-${link.pageId}`}
+                        onPointerDown={(event) => {
+                          backlinkPenRef.current = event.pointerType === 'pen';
+                        }}
+                        onClick={(event) => {
+                          const pointerType =
+                            'pointerType' in event.nativeEvent
+                              ? String(
+                                  (
+                                    event.nativeEvent as unknown as {
+                                      pointerType?: unknown;
+                                    }
+                                  ).pointerType ?? '',
+                                )
+                              : '';
+                          if (backlinkPenRef.current || pointerType === 'pen') {
+                            backlinkPenRef.current = false;
+                            return;
+                          }
+                          void usePageStore.getState().openPage(link.pageId);
+                        }}
+                        className="px-2.5 py-1 rounded-[6px] border border-[#272A30] bg-[#1B1D21] text-[12px] text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer flex items-center gap-1.5"
+                      >
+                        <span className="truncate">
+                          {link.title || 'Untitled'}
+                        </span>
+                        <span className="text-[11px] text-[var(--text-faint)]">
+                          {link.notebookName} · {link.sectionName}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
             </article>
           )}
         </div>

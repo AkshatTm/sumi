@@ -4,6 +4,10 @@
   "nav.prevPage": "Ctrl+Shift+Tab",
   "nav.palette": "Ctrl+`",
   "nav.quickSwitcher": "Ctrl+Q",
+  "nav.findOnPage": "Ctrl+F",
+  "nav.searchAll": "Ctrl+Shift+F",
+  "nav.toc": "Ctrl+R",
+  "nav.insertPageLink": "Ctrl+K",
   "view.toggleSidebar": "Ctrl+Shift+S",
   "view.fullPage": "F11",
   "view.zoomIn": "Ctrl+=",
@@ -39,6 +43,7 @@
   "block.delete": "Ctrl+Shift+X",
   "page.newFromTemplate": "Ctrl+Shift+N",
   "page.checkpoint": "Ctrl+S",
+  "page.history": "Ctrl+H",
   "mode.toggleDraw": "Ctrl+T",
   "mode.toggleErase": "Ctrl+E"
 }

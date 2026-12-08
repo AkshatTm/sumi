@@ -11,6 +11,7 @@ use std::time::Duration;
 use rusqlite::backup::Backup;
 use rusqlite::{Connection, OpenFlags};
 use rusqlite_migration::{Migrations, M};
+use tokio::sync::Notify;
 
 use crate::db::models::DbStatus;
 use crate::db::time::now_unix_ms;
@@ -31,6 +32,7 @@ pub struct DbSlot {
 #[derive(Clone)]
 pub struct AppState {
     inner: Arc<Mutex<DbSlot>>,
+    recognition_notify: Arc<Notify>,
 }
 
 fn migrations() -> Migrations<'static> {
@@ -260,6 +262,7 @@ impl AppState {
                 db_path,
                 config_file,
             })),
+            recognition_notify: Arc::new(Notify::new()),
         }
     }
 
@@ -271,6 +274,7 @@ impl AppState {
                 db_path,
                 config_file,
             })),
+            recognition_notify: Arc::new(Notify::new()),
         })
     }
 
@@ -285,7 +289,16 @@ impl AppState {
                 db_path,
                 config_file,
             })),
+            recognition_notify: Arc::new(Notify::new()),
         }
+    }
+
+    pub fn notify_recognition(&self) {
+        self.recognition_notify.notify_one();
+    }
+
+    pub fn recognition_notifier(&self) -> Arc<Notify> {
+        Arc::clone(&self.recognition_notify)
     }
 
     pub fn with_db<F, T>(&self, f: F) -> Result<T, BackendError>

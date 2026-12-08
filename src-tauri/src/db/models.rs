@@ -164,3 +164,49 @@ pub struct TemplateRecord {
     pub name: String,
     pub doc_json: String,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchMatchField {
+    Title,
+    Body,
+    Code,
+    Ink,
+    Callout,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub page_id: String,
+    pub title: String,
+    pub notebook_name: String,
+    pub section_name: String,
+    pub snippet: String,
+    pub block_id: Option<String>,
+    pub matched_field: SearchMatchField,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BacklinkSummary {
+    pub page_id: String,
+    pub title: String,
+    pub notebook_name: String,
+    pub section_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecognitionStatus {
+    pub available: bool,
+    pub pending_count: usize,
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingInkWord {
+    pub id: String,
+    pub page_id: String,
+    pub strokes: Vec<u8>,
+}

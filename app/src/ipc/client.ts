@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { generateKeyBetween } from 'fractional-indexing';
 import { ulid } from 'ulid';
 import type {
+  BacklinkSummary,
   DbStatus,
   FixtureLine,
   InkWordRecord,
@@ -10,8 +11,11 @@ import type {
   PageData,
   PageSummary,
   PageVersionSummary,
+  RecognitionStatus,
   RuntimeInfo,
   SavePagePayload,
+  SearchHit,
+  SearchMatchField,
   SectionNode,
   SketchRecord,
   TemplateRecord,
@@ -91,6 +95,10 @@ export interface IpcAdapter {
   listTemplates: () => Promise<TemplateRecord[]>;
   upsertTemplate: (id: string, name: string, docJson: string) => Promise<void>;
   deleteTemplate: (id: string) => Promise<void>;
+  search: (query: string, calloutKind?: string | null) => Promise<SearchHit[]>;
+  listBacklinks: (pageId: string) => Promise<BacklinkSummary[]>;
+  getRecognitionStatus: () => Promise<RecognitionStatus>;
+  triggerRecognitionNow: (pageId?: string | null) => Promise<number>;
 }
 
 interface StoredVersion {
@@ -267,6 +275,17 @@ function createTauriIpcAdapter(): IpcAdapter {
       await invoke<TemplateRecord>('upsert_template', { id, name, docJson });
     },
     deleteTemplate: (id) => invoke<void>('delete_template', { id }),
+    search: (query, calloutKind) =>
+      invoke<SearchHit[]>('search', {
+        query,
+        calloutKind: calloutKind ?? null,
+      }),
+    listBacklinks: (pageId) =>
+      invoke<BacklinkSummary[]>('list_backlinks', { pageId }),
+    getRecognitionStatus: () =>
+      invoke<RecognitionStatus>('get_recognition_status'),
+    triggerRecognitionNow: (pageId) =>
+      invoke<number>('trigger_recognition_now', { pageId: pageId ?? null }),
   };
 }
 
@@ -325,12 +344,308 @@ function instantiateTemplateDocJson(docJson: string): string {
   }
 }
 
+const PAGE_LINK_PREFIX = 'sumi://page/';
+
+function extractPageIdFromHref(href: string): string {
+  if (!href.startsWith(PAGE_LINK_PREFIX)) {
+    return '';
+  }
+  const raw = href.slice(PAGE_LINK_PREFIX.length);
+  const stopIdx = raw.search(/[/?#]/);
+  return stopIdx === -1 ? raw.trim() : raw.slice(0, stopIdx).trim();
+}
+
+function extractPageLinkTargetsFromDoc(docJson: string): Set<string> {
+  const targets = new Set<string>();
+  const walk = (node: unknown) => {
+    if (typeof node !== 'object' || node === null) {
+      return;
+    }
+    const obj = node as {
+      marks?: unknown;
+      content?: unknown;
+    };
+    if (Array.isArray(obj.marks)) {
+      for (const rawMark of obj.marks) {
+        if (typeof rawMark !== 'object' || rawMark === null) {
+          continue;
+        }
+        const mark = rawMark as {
+          type?: unknown;
+          attrs?: Record<string, unknown> | undefined;
+        };
+        if (mark.type !== 'pageLink' || !mark.attrs) {
+          continue;
+        }
+        const rawPageId =
+          typeof mark.attrs.pageId === 'string' ? mark.attrs.pageId.trim() : '';
+        const rawHref =
+          typeof mark.attrs.href === 'string' ? mark.attrs.href.trim() : '';
+        const resolved =
+          rawPageId.length > 0 ? rawPageId : extractPageIdFromHref(rawHref);
+        if (resolved.length > 0) {
+          targets.add(resolved);
+        }
+      }
+    }
+    if (Array.isArray(obj.content)) {
+      for (const child of obj.content) {
+        walk(child);
+      }
+    }
+  };
+
+  try {
+    walk(JSON.parse(docJson) as unknown);
+  } catch {
+    return targets;
+  }
+  return targets;
+}
+
+interface ExtractedCalloutSegment {
+  blockId: string;
+  kind: string;
+  text: string;
+}
+
+interface ExtractedBlockSegment {
+  blockId: string;
+  text: string;
+}
+
+interface ExtractedInkSegment {
+  wordId: string;
+  blockId: string | null;
+  text: string;
+  calloutKind: string | null;
+}
+
+interface ExtractedSearchContent {
+  callouts: ExtractedCalloutSegment[];
+  codes: ExtractedBlockSegment[];
+  bodies: ExtractedBlockSegment[];
+  inks: ExtractedInkSegment[];
+}
+
+function extractSearchableContent(page: PageData): ExtractedSearchContent {
+  const inkTextById = new Map<string, string>();
+  for (const word of page.inkWords) {
+    if (word.recognizedText !== null && word.recognizedText.trim().length > 0) {
+      inkTextById.set(word.id, word.recognizedText.trim());
+    }
+  }
+
+  const callouts: ExtractedCalloutSegment[] = [];
+  const codes: ExtractedBlockSegment[] = [];
+  const bodies: ExtractedBlockSegment[] = [];
+  const inks: ExtractedInkSegment[] = [];
+  const visitedInkIds = new Set<string>();
+
+  const collectPlainText = (
+    node: unknown,
+    currentBlockId: string | null,
+    activeCalloutKind: string | null,
+    outParts: string[],
+  ): void => {
+    if (typeof node !== 'object' || node === null) {
+      return;
+    }
+    const obj = node as {
+      type?: unknown;
+      text?: unknown;
+      attrs?: Record<string, unknown> | undefined;
+      content?: unknown;
+    };
+    const nodeType = typeof obj.type === 'string' ? obj.type : '';
+    const nodeBlockId =
+      typeof obj.attrs?.id === 'string' && obj.attrs.id.length > 0
+        ? obj.attrs.id
+        : currentBlockId;
+
+    if (nodeType === 'text') {
+      if (typeof obj.text === 'string' && obj.text.length > 0) {
+        outParts.push(obj.text);
+      }
+      return;
+    }
+
+    if (nodeType === 'inkWord') {
+      const wordId = typeof obj.attrs?.id === 'string' ? obj.attrs.id : '';
+      const attrRecognized =
+        typeof obj.attrs?.recognizedText === 'string'
+          ? obj.attrs.recognizedText.trim()
+          : '';
+      const storedRecognized =
+        wordId.length > 0 ? (inkTextById.get(wordId) ?? '') : '';
+      const recognized =
+        storedRecognized.length > 0 ? storedRecognized : attrRecognized;
+      if (recognized.length > 0) {
+        if (wordId.length > 0) {
+          visitedInkIds.add(wordId);
+        }
+        inks.push({
+          wordId,
+          blockId: nodeBlockId,
+          text: recognized,
+          calloutKind: activeCalloutKind,
+        });
+        outParts.push(recognized);
+      }
+      return;
+    }
+
+    if (nodeType === 'callout') {
+      const calloutId = nodeBlockId ?? '';
+      const kind =
+        typeof obj.attrs?.kind === 'string' && obj.attrs.kind.length > 0
+          ? obj.attrs.kind
+          : 'key';
+      const parts: string[] = [];
+      if (Array.isArray(obj.content)) {
+        for (const child of obj.content) {
+          collectPlainText(child, calloutId, kind, parts);
+        }
+      }
+      const joined = parts.join(' ').replace(/\s+/g, ' ').trim();
+      callouts.push({ blockId: calloutId, kind, text: joined });
+      return;
+    }
+
+    if (nodeType === 'codeBlock') {
+      const codeId = nodeBlockId ?? '';
+      const parts: string[] = [];
+      if (Array.isArray(obj.content)) {
+        for (const child of obj.content) {
+          collectPlainText(child, codeId, activeCalloutKind, parts);
+        }
+      }
+      const text = parts.join('');
+      if (text.trim().length > 0) {
+        codes.push({ blockId: codeId, text });
+      }
+      return;
+    }
+
+    if (nodeType === 'toggle') {
+      const toggleId = nodeBlockId ?? '';
+      const parts: string[] = [];
+      if (typeof obj.attrs?.summary === 'string' && obj.attrs.summary.trim()) {
+        parts.push(obj.attrs.summary.trim());
+      }
+      if (Array.isArray(obj.content)) {
+        for (const child of obj.content) {
+          collectPlainText(child, toggleId, activeCalloutKind, parts);
+        }
+      }
+      const text = parts.join(' ').replace(/\s+/g, ' ').trim();
+      if (text.length > 0) {
+        bodies.push({ blockId: toggleId, text });
+      }
+      return;
+    }
+
+    if (nodeType === 'paragraph') {
+      const paraId = nodeBlockId ?? '';
+      const parts: string[] = [];
+      if (Array.isArray(obj.content)) {
+        for (const child of obj.content) {
+          collectPlainText(child, paraId, activeCalloutKind, parts);
+        }
+      }
+      const text = parts.join(' ').replace(/\s+/g, ' ').trim();
+      if (activeCalloutKind !== null) {
+        if (text.length > 0) {
+          outParts.push(text);
+        }
+      } else if (text.length > 0) {
+        bodies.push({ blockId: paraId, text });
+      }
+      return;
+    }
+
+    if (Array.isArray(obj.content)) {
+      for (const child of obj.content) {
+        collectPlainText(child, nodeBlockId, activeCalloutKind, outParts);
+      }
+    }
+  };
+
+  try {
+    collectPlainText(JSON.parse(page.docJson) as unknown, null, null, []);
+  } catch {
+    return { callouts, codes, bodies, inks };
+  }
+
+  for (const word of page.inkWords) {
+    if (
+      word.recognizedText !== null &&
+      word.recognizedText.trim().length > 0 &&
+      !visitedInkIds.has(word.id)
+    ) {
+      inks.push({
+        wordId: word.id,
+        blockId: null,
+        text: word.recognizedText.trim(),
+        calloutKind: null,
+      });
+    }
+  }
+
+  return { callouts, codes, bodies, inks };
+}
+
+function containsAllTokens(text: string, tokens: readonly string[]): boolean {
+  if (tokens.length === 0) {
+    return true;
+  }
+  const lower = text.toLowerCase();
+  return tokens.every((token) => lower.includes(token));
+}
+
+function buildSearchSnippet(rawText: string, firstToken: string): string {
+  const clean = rawText.replace(/\s+/g, ' ').trim();
+  if (clean.length === 0) {
+    return '';
+  }
+  if (clean.length <= 100) {
+    return clean;
+  }
+  if (firstToken.length === 0) {
+    return `${clean.slice(0, 97)}…`;
+  }
+  const idx = clean.toLowerCase().indexOf(firstToken.toLowerCase());
+  if (idx === -1) {
+    return `${clean.slice(0, 97)}…`;
+  }
+  const start = Math.max(0, idx - 32);
+  const end = Math.min(clean.length, start + 96);
+  const prefix = start > 0 ? '…' : '';
+  const suffix = end < clean.length ? '…' : '';
+  return `${prefix}${clean.slice(start, end).trim()}${suffix}`;
+}
+
+interface MemoryAdapterControls {
+  setRecognizedText: (
+    pageId: string,
+    wordId: string,
+    recognizedText: string | null,
+  ) => boolean;
+  setRecognitionStatus: (available: boolean, message: string | null) => void;
+  setRecognizer: (
+    recognizer: ((word: InkWordRecord) => string | null) | null,
+  ) => void;
+}
+
+const memoryAdapterControls = new WeakMap<IpcAdapter, MemoryAdapterControls>();
+
 export function createMemoryIpcAdapter(
   options: MemoryAdapterOptions = {},
 ): IpcAdapter {
   const notebooks = new Map<string, StoredNotebook>();
   const sections = new Map<string, StoredSection>();
   const pages = new Map<string, PageData>();
+  const pageLinks = new Map<string, Set<string>>();
   const drafts = new Map<string, number[]>();
   const versions = new Map<number, StoredVersion>();
   const settings = new Map<string, string>();
@@ -339,6 +654,13 @@ export function createMemoryIpcAdapter(
     templates.set(tpl.id, { ...tpl });
   }
   let nextVersionId = 1;
+  let recognitionAvailable = true;
+  let recognitionMessage: string | null = null;
+  let mockRecognizer: ((word: InkWordRecord) => string | null) | null = null;
+
+  const syncPageLinks = (pageId: string, docJson: string) => {
+    pageLinks.set(pageId, extractPageLinkTargetsFromDoc(docJson));
+  };
 
   let dbStatus: DbStatus = {
     dbPath: 'C:\\LocalNotes\\sumi.db',
@@ -393,9 +715,10 @@ export function createMemoryIpcAdapter(
       inkWords: [],
       sketches: [],
     });
+    syncPageLinks(pageId, pages.get(pageId)?.docJson ?? '');
   }
 
-  return {
+  const adapter: IpcAdapter = {
     getRuntimeInfo: async () => ({
       appName: 'Sumi',
       version: '0.1.0',
@@ -544,6 +867,7 @@ export function createMemoryIpcAdapter(
         inkWords: [],
         sketches: [],
       });
+      syncPageLinks(id, docJson);
       return id;
     },
 
@@ -630,6 +954,7 @@ export function createMemoryIpcAdapter(
           for (const [pageId, page] of [...pages.entries()]) {
             if (page.sectionId === secId) {
               pages.delete(pageId);
+              pageLinks.delete(pageId);
               drafts.delete(pageId);
             }
           }
@@ -645,6 +970,7 @@ export function createMemoryIpcAdapter(
       for (const [pageId, page] of [...pages.entries()]) {
         if (page.sectionId === id) {
           pages.delete(pageId);
+          pageLinks.delete(pageId);
           drafts.delete(pageId);
         }
       }
@@ -683,6 +1009,7 @@ export function createMemoryIpcAdapter(
         const page = pages.get(id);
         if (page && page.deletedAt !== null) {
           pages.delete(id);
+          pageLinks.delete(id);
           drafts.delete(id);
         }
         return;
@@ -690,6 +1017,7 @@ export function createMemoryIpcAdapter(
       for (const [pageId, page] of [...pages.entries()]) {
         if (page.deletedAt !== null) {
           pages.delete(pageId);
+          pageLinks.delete(pageId);
           drafts.delete(pageId);
         }
       }
@@ -740,6 +1068,7 @@ export function createMemoryIpcAdapter(
       page.inkWords = [...inkMap.values()];
       page.sketches = [...sketchMap.values()];
       page.updatedAt = Date.now();
+      syncPageLinks(page.id, page.docJson);
       return page.rev;
     },
 
@@ -763,11 +1092,12 @@ export function createMemoryIpcAdapter(
       }
       const id = nextVersionId;
       nextVersionId += 1;
+      const cleanLabel = label && label.trim().length > 0 ? label.trim() : null;
       const summary: PageVersionSummary = {
         id,
         pageId,
         rev: page.rev,
-        label: label ?? null,
+        label: cleanLabel,
         createdAt: Date.now(),
       };
       versions.set(id, {
@@ -779,6 +1109,22 @@ export function createMemoryIpcAdapter(
           sketches: page.sketches.map(cloneSketch),
         },
       });
+      const autoEntries = [...versions.values()]
+        .filter(
+          (v) =>
+            v.summary.pageId === pageId &&
+            (v.summary.label === null ||
+              v.summary.label === 'Auto checkpoint' ||
+              v.summary.label === 'Periodic checkpoint'),
+        )
+        .sort(
+          (a, b) =>
+            b.summary.createdAt - a.summary.createdAt ||
+            b.summary.id - a.summary.id,
+        );
+      for (const stale of autoEntries.slice(50)) {
+        versions.delete(stale.summary.id);
+      }
       return id;
     },
 
@@ -804,6 +1150,7 @@ export function createMemoryIpcAdapter(
       page.sketches = version.snapshot.sketches.map(cloneSketch);
       page.rev += 1;
       page.updatedAt = Date.now();
+      syncPageLinks(page.id, page.docJson);
       return clonePageData(page);
     },
 
@@ -844,8 +1191,11 @@ export function createMemoryIpcAdapter(
           sections.set(sec.id, { ...sec });
         }
         pages.clear();
+        pageLinks.clear();
         for (const page of backupSnapshot.pages) {
-          pages.set(page.id, clonePageData(page));
+          const cloned = clonePageData(page);
+          pages.set(page.id, cloned);
+          syncPageLinks(page.id, cloned.docJson);
         }
       }
       dbStatus = {
@@ -904,7 +1254,261 @@ export function createMemoryIpcAdapter(
         throw new Error(`Template not found: ${id}`);
       }
     },
+
+    search: async (query, calloutKind) => {
+      const tokens = query
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((part) => part.length > 0);
+      const normalizedCallout =
+        calloutKind && calloutKind.trim().length > 0
+          ? calloutKind.trim().toLowerCase()
+          : null;
+      if (tokens.length === 0 && normalizedCallout === null) {
+        return [];
+      }
+
+      const firstToken = tokens[0] ?? '';
+      const hits: SearchHit[] = [];
+
+      for (const page of pages.values()) {
+        if (page.deletedAt !== null) {
+          continue;
+        }
+        const section = sections.get(page.sectionId);
+        const notebook = section
+          ? notebooks.get(section.notebookId)
+          : undefined;
+        const notebookName = notebook?.name ?? '';
+        const sectionName = section?.name ?? '';
+        const content = extractSearchableContent(page);
+
+        if (normalizedCallout !== null) {
+          const matchingCallout = content.callouts.find(
+            (callout) =>
+              callout.kind.toLowerCase() === normalizedCallout &&
+              containsAllTokens(callout.text, tokens),
+          );
+          if (!matchingCallout) {
+            continue;
+          }
+          hits.push({
+            pageId: page.id,
+            title: page.title,
+            notebookName,
+            sectionName,
+            snippet: buildSearchSnippet(matchingCallout.text, firstToken),
+            blockId:
+              matchingCallout.blockId.length > 0
+                ? matchingCallout.blockId
+                : null,
+            matchedField: 'callout',
+          });
+          continue;
+        }
+
+        let matchedField: SearchMatchField | null = null;
+        let blockId: string | null = null;
+        let snippetSource = '';
+
+        if (containsAllTokens(page.title, tokens)) {
+          matchedField = 'title';
+          snippetSource = page.title;
+        } else {
+          const singleInk = content.inks.find((ink) =>
+            containsAllTokens(ink.text, tokens),
+          );
+          const combinedInk = content.inks.map((ink) => ink.text).join(' ');
+          if (singleInk) {
+            matchedField = 'ink';
+            blockId = singleInk.blockId;
+            snippetSource = singleInk.text;
+          } else if (
+            combinedInk.length > 0 &&
+            containsAllTokens(combinedInk, tokens)
+          ) {
+            matchedField = 'ink';
+            blockId = content.inks[0]?.blockId ?? null;
+            snippetSource = combinedInk;
+          } else {
+            const matchedCallout = content.callouts.find((callout) =>
+              containsAllTokens(callout.text, tokens),
+            );
+            if (matchedCallout) {
+              matchedField = 'callout';
+              blockId =
+                matchedCallout.blockId.length > 0
+                  ? matchedCallout.blockId
+                  : null;
+              snippetSource = matchedCallout.text;
+            } else {
+              const matchedCode = content.codes.find((code) =>
+                containsAllTokens(code.text, tokens),
+              );
+              if (matchedCode) {
+                matchedField = 'code';
+                blockId =
+                  matchedCode.blockId.length > 0 ? matchedCode.blockId : null;
+                snippetSource = matchedCode.text;
+              } else {
+                const matchedBody = content.bodies.find((body) =>
+                  containsAllTokens(body.text, tokens),
+                );
+                const combinedBody = content.bodies
+                  .map((body) => body.text)
+                  .join(' ');
+                if (matchedBody) {
+                  matchedField = 'body';
+                  blockId =
+                    matchedBody.blockId.length > 0 ? matchedBody.blockId : null;
+                  snippetSource = matchedBody.text;
+                } else if (
+                  combinedBody.length > 0 &&
+                  containsAllTokens(combinedBody, tokens)
+                ) {
+                  matchedField = 'body';
+                  blockId = content.bodies[0]?.blockId ?? null;
+                  snippetSource = combinedBody;
+                } else {
+                  const fullText = [
+                    page.title,
+                    combinedInk,
+                    ...content.callouts.map((c) => c.text),
+                    ...content.codes.map((c) => c.text),
+                    combinedBody,
+                  ].join(' ');
+                  if (containsAllTokens(fullText, tokens)) {
+                    const inkMatch = content.inks.find((ink) =>
+                      ink.text.toLowerCase().includes(firstToken),
+                    );
+                    if (inkMatch) {
+                      matchedField = 'ink';
+                      blockId = inkMatch.blockId;
+                      snippetSource = inkMatch.text;
+                    } else {
+                      matchedField = 'body';
+                      snippetSource =
+                        combinedBody ||
+                        content.callouts[0]?.text ||
+                        content.codes[0]?.text ||
+                        page.title;
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        if (matchedField !== null) {
+          hits.push({
+            pageId: page.id,
+            title: page.title,
+            notebookName,
+            sectionName,
+            snippet: buildSearchSnippet(snippetSource, firstToken),
+            blockId,
+            matchedField,
+          });
+        }
+      }
+
+      return hits;
+    },
+
+    listBacklinks: async (pageId) => {
+      const result: BacklinkSummary[] = [];
+      for (const [fromId, targets] of pageLinks.entries()) {
+        if (fromId === pageId || !targets.has(pageId)) {
+          continue;
+        }
+        const fromPage = pages.get(fromId);
+        if (!fromPage || fromPage.deletedAt !== null) {
+          continue;
+        }
+        const section = sections.get(fromPage.sectionId);
+        const notebook = section
+          ? notebooks.get(section.notebookId)
+          : undefined;
+        result.push({
+          pageId: fromPage.id,
+          title: fromPage.title,
+          notebookName: notebook?.name ?? '',
+          sectionName: section?.name ?? '',
+        });
+      }
+      return result.sort((a, b) => a.title.localeCompare(b.title));
+    },
+
+    getRecognitionStatus: async () => {
+      let pendingCount = 0;
+      for (const page of pages.values()) {
+        if (page.deletedAt !== null) {
+          continue;
+        }
+        for (const word of page.inkWords) {
+          if (word.recognizedText === null) {
+            pendingCount += 1;
+          }
+        }
+      }
+      return {
+        available: recognitionAvailable,
+        pendingCount,
+        message: recognitionMessage,
+      };
+    },
+
+    triggerRecognitionNow: async (pageId) => {
+      if (!recognitionAvailable || !mockRecognizer) {
+        return 0;
+      }
+      let updatedCount = 0;
+      for (const page of pages.values()) {
+        if (page.deletedAt !== null) {
+          continue;
+        }
+        if (pageId && page.id !== pageId) {
+          continue;
+        }
+        for (const word of page.inkWords) {
+          if (word.recognizedText === null) {
+            const recognized = mockRecognizer(cloneInkWord(word));
+            if (recognized !== null && recognized.trim().length > 0) {
+              word.recognizedText = recognized.trim();
+              updatedCount += 1;
+            }
+          }
+        }
+      }
+      return updatedCount;
+    },
   };
+
+  memoryAdapterControls.set(adapter, {
+    setRecognizedText: (targetPageId, wordId, recognizedText) => {
+      const page = pages.get(targetPageId);
+      if (!page) {
+        return false;
+      }
+      const word = page.inkWords.find((w) => w.id === wordId);
+      if (!word) {
+        return false;
+      }
+      word.recognizedText = recognizedText;
+      return true;
+    },
+    setRecognitionStatus: (available, message) => {
+      recognitionAvailable = available;
+      recognitionMessage = message;
+    },
+    setRecognizer: (recognizer) => {
+      mockRecognizer = recognizer;
+    },
+  });
+
+  return adapter;
 }
 
 let customAdapter: IpcAdapter | null = null;
@@ -1082,4 +1686,53 @@ export function upsertTemplate(
 
 export function deleteTemplate(id: string): Promise<void> {
   return getAdapter().deleteTemplate(id);
+}
+
+export function search(
+  query: string,
+  calloutKind?: string | null,
+): Promise<SearchHit[]> {
+  return getAdapter().search(query, calloutKind);
+}
+
+export function listBacklinks(pageId: string): Promise<BacklinkSummary[]> {
+  return getAdapter().listBacklinks(pageId);
+}
+
+export function getRecognitionStatus(): Promise<RecognitionStatus> {
+  return getAdapter().getRecognitionStatus();
+}
+
+export function triggerRecognitionNow(pageId?: string | null): Promise<number> {
+  return getAdapter().triggerRecognitionNow(pageId);
+}
+
+export function setInMemoryRecognizedText(
+  pageId: string,
+  wordId: string,
+  recognizedText: string | null,
+): boolean {
+  const controls =
+    memoryAdapterControls.get(getAdapter()) ??
+    memoryAdapterControls.get(defaultMemoryAdapter);
+  return controls?.setRecognizedText(pageId, wordId, recognizedText) ?? false;
+}
+
+export function setInMemoryRecognitionStatus(
+  available: boolean,
+  message: string | null = null,
+): void {
+  const controls =
+    memoryAdapterControls.get(getAdapter()) ??
+    memoryAdapterControls.get(defaultMemoryAdapter);
+  controls?.setRecognitionStatus(available, message);
+}
+
+export function setInMemoryRecognizer(
+  recognizer: ((word: InkWordRecord) => string | null) | null,
+): void {
+  const controls =
+    memoryAdapterControls.get(getAdapter()) ??
+    memoryAdapterControls.get(defaultMemoryAdapter);
+  controls?.setRecognizer(recognizer);
 }

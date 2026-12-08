@@ -3,6 +3,7 @@ pub mod db;
 pub mod error;
 pub mod jobs;
 pub mod logging;
+pub mod recognition;
 
 use tauri::Manager;
 
@@ -54,6 +55,10 @@ pub fn run() {
             commands::list_templates,
             commands::upsert_template,
             commands::delete_template,
+            commands::search,
+            commands::list_backlinks,
+            commands::get_recognition_status,
+            commands::trigger_recognition_now,
         ])
         .run(tauri::generate_context!())
     {

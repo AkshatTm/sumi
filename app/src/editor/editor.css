@@ -101,3 +101,43 @@
 .sumi-ink-word.ProseMirror-selectednode > svg {
   background-color: var(--selection);
 }
+
+.sumi-page-link {
+  color: #4f8ff7;
+  text-decoration: underline;
+  text-decoration-color: rgba(79, 143, 247, 0.55);
+  text-underline-offset: 3px;
+  background-color: rgba(79, 143, 247, 0.1);
+  border-radius: 4px;
+  padding: 0 3px;
+  cursor: pointer;
+}
+
+.sumi-page-link:hover {
+  background-color: rgba(79, 143, 247, 0.18);
+  text-decoration-color: #4f8ff7;
+}
+
+.sumi-find-match {
+  background-color: rgba(242, 179, 91, 0.24);
+  border-radius: 3px;
+}
+
+.sumi-find-match-active {
+  background-color: rgba(110, 168, 254, 0.36);
+  outline: 1px solid var(--accent);
+}
+
+.sumi-find-block-match {
+  outline: 1px solid rgba(242, 179, 91, 0.45);
+}
+
+.sumi-find-block-active {
+  outline: 1px solid var(--accent);
+}
+
+[data-sumi-block-highlight="true"] {
+  outline: 1px solid var(--accent);
+  background-color: rgba(110, 168, 254, 0.08);
+  border-radius: 4px;
+}

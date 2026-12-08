@@ -1,14 +1,14 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ink_core::codec::{compress_blob, decompress_blob};
-use rusqlite::{params, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde_json::Value;
 use ulid::Ulid;
 
 use crate::db::models::{
-    HeadingRecord, InkWordRecord, NodeKind, NotebookNode, PageData, PageSnapshot, PageSummary,
-    PageVersionSummary, SavePagePayload, SectionNode, SketchRecord, TemplateRecord,
-    TrashedPageSummary, TreeResponse,
+    BacklinkSummary, HeadingRecord, InkWordRecord, NodeKind, NotebookNode, PageData, PageSnapshot,
+    PageSummary, PageVersionSummary, PendingInkWord, SavePagePayload, SearchHit, SearchMatchField,
+    SectionNode, SketchRecord, TemplateRecord, TrashedPageSummary, TreeResponse,
 };
 use crate::db::time::{now_unix_ms, MS_PER_DAY};
 use crate::db::Database;
@@ -104,10 +104,15 @@ fn collect_node_text(node: &Value, out: &mut String) {
     let Some(obj) = node.as_object() else {
         return;
     };
-    if obj.get("type").and_then(Value::as_str) == Some("text") {
+    let node_type = obj.get("type").and_then(Value::as_str).unwrap_or("");
+    if node_type == "text" {
         if let Some(text) = obj.get("text").and_then(Value::as_str) {
             out.push_str(text);
         }
+        return;
+    }
+    if node_type == "hardBreak" {
+        out.push(' ');
         return;
     }
     if let Some(children) = obj.get("content").and_then(Value::as_array) {
@@ -121,7 +126,8 @@ fn collect_headings(node: &Value, headings: &mut Vec<HeadingRecord>) {
     let Some(obj) = node.as_object() else {
         return;
     };
-    if obj.get("type").and_then(Value::as_str) == Some("paragraph") {
+    let node_type = obj.get("type").and_then(Value::as_str);
+    if matches!(node_type, Some("paragraph" | "sumiParagraph")) {
         if let Some(attrs) = obj.get("attrs").and_then(Value::as_object) {
             let toc_level = match attrs.get("level").and_then(Value::as_i64) {
                 Some(3) => Some(1),
@@ -152,6 +158,759 @@ fn collect_headings(node: &Value, headings: &mut Vec<HeadingRecord>) {
             collect_headings(child, headings);
         }
     }
+}
+
+struct TextSection {
+    block_id: Option<String>,
+    text: String,
+}
+
+struct CalloutSection {
+    block_id: Option<String>,
+    kind: String,
+    text: String,
+}
+
+struct InkRefLocation {
+    word_id: String,
+    block_id: Option<String>,
+}
+
+struct DocSections {
+    body_parts: Vec<TextSection>,
+    code_parts: Vec<TextSection>,
+    callouts: Vec<CalloutSection>,
+    ink_locations: Vec<InkRefLocation>,
+}
+
+fn push_space_separated(out: &mut String, piece: &str) {
+    let trimmed = piece.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    if !out.is_empty() {
+        out.push(' ');
+    }
+    out.push_str(trimmed);
+}
+
+fn collect_callout_text(node: &Value, out: &mut String) {
+    let Some(obj) = node.as_object() else {
+        return;
+    };
+    let node_type = obj.get("type").and_then(Value::as_str).unwrap_or("");
+    match node_type {
+        "codeBlock" | "inkWord" | "sketch" | "divider" => {}
+        "paragraph" | "sumiParagraph" | "heading" => {
+            let mut line = String::new();
+            if let Some(children) = obj.get("content").and_then(Value::as_array) {
+                for child in children {
+                    collect_inline_text(child, &mut line);
+                }
+            }
+            push_space_separated(out, &line);
+        }
+        "toggle" => {
+            if let Some(summary) = obj
+                .get("attrs")
+                .and_then(Value::as_object)
+                .and_then(|a| a.get("summary"))
+                .and_then(Value::as_str)
+            {
+                push_space_separated(out, summary);
+            }
+            if let Some(children) = obj.get("content").and_then(Value::as_array) {
+                for child in children {
+                    collect_callout_text(child, out);
+                }
+            }
+        }
+        "text" => {
+            if let Some(text) = obj.get("text").and_then(Value::as_str) {
+                push_space_separated(out, text);
+            }
+        }
+        _ => {
+            if let Some(children) = obj.get("content").and_then(Value::as_array) {
+                for child in children {
+                    collect_callout_text(child, out);
+                }
+            }
+        }
+    }
+}
+
+fn collect_inline_text(node: &Value, out: &mut String) {
+    let Some(obj) = node.as_object() else {
+        return;
+    };
+    let node_type = obj.get("type").and_then(Value::as_str).unwrap_or("");
+    match node_type {
+        "text" => {
+            if let Some(text) = obj.get("text").and_then(Value::as_str) {
+                out.push_str(text);
+            }
+        }
+        "hardBreak" => out.push(' '),
+        "inkWord" | "codeBlock" | "callout" | "sketch" | "divider" => {}
+        _ => {
+            if let Some(children) = obj.get("content").and_then(Value::as_array) {
+                for child in children {
+                    collect_inline_text(child, out);
+                }
+            }
+        }
+    }
+}
+
+fn visit_doc_node(
+    node: &Value,
+    current_block_id: Option<&str>,
+    in_callout: bool,
+    out: &mut DocSections,
+) {
+    let Some(obj) = node.as_object() else {
+        return;
+    };
+    let node_type = obj.get("type").and_then(Value::as_str).unwrap_or("");
+    let own_id = obj
+        .get("attrs")
+        .and_then(Value::as_object)
+        .and_then(|a| a.get("id"))
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned);
+    let active_block_id = own_id.as_deref().or(current_block_id);
+
+    match node_type {
+        "codeBlock" => {
+            let mut text = String::new();
+            collect_node_text(node, &mut text);
+            if !text.trim().is_empty() {
+                out.code_parts.push(TextSection {
+                    block_id: active_block_id.map(str::to_owned),
+                    text,
+                });
+            }
+        }
+        "callout" => {
+            let raw_kind = obj
+                .get("attrs")
+                .and_then(Value::as_object)
+                .and_then(|a| a.get("kind"))
+                .and_then(Value::as_str)
+                .unwrap_or("key")
+                .trim();
+            let kind = if raw_kind.is_empty() {
+                "key".to_owned()
+            } else {
+                raw_kind.to_owned()
+            };
+            let mut text = String::new();
+            if let Some(children) = obj.get("content").and_then(Value::as_array) {
+                for child in children {
+                    collect_callout_text(child, &mut text);
+                }
+            }
+            out.callouts.push(CalloutSection {
+                block_id: active_block_id.map(str::to_owned),
+                kind,
+                text,
+            });
+            if let Some(children) = obj.get("content").and_then(Value::as_array) {
+                for child in children {
+                    visit_doc_node(child, active_block_id, true, out);
+                }
+            }
+        }
+        "toggle" => {
+            if !in_callout {
+                if let Some(summary) = obj
+                    .get("attrs")
+                    .and_then(Value::as_object)
+                    .and_then(|a| a.get("summary"))
+                    .and_then(Value::as_str)
+                {
+                    if !summary.trim().is_empty() {
+                        out.body_parts.push(TextSection {
+                            block_id: active_block_id.map(str::to_owned),
+                            text: summary.to_owned(),
+                        });
+                    }
+                }
+            }
+            if let Some(children) = obj.get("content").and_then(Value::as_array) {
+                for child in children {
+                    visit_doc_node(child, active_block_id, in_callout, out);
+                }
+            }
+        }
+        "paragraph" | "sumiParagraph" | "heading" => {
+            if !in_callout {
+                let mut text = String::new();
+                if let Some(children) = obj.get("content").and_then(Value::as_array) {
+                    for child in children {
+                        collect_inline_text(child, &mut text);
+                    }
+                }
+                if !text.trim().is_empty() {
+                    out.body_parts.push(TextSection {
+                        block_id: active_block_id.map(str::to_owned),
+                        text,
+                    });
+                }
+            }
+            if let Some(children) = obj.get("content").and_then(Value::as_array) {
+                for child in children {
+                    visit_doc_node(child, active_block_id, in_callout, out);
+                }
+            }
+        }
+        "listItem" => {
+            if !in_callout {
+                let mut direct = String::new();
+                if let Some(children) = obj.get("content").and_then(Value::as_array) {
+                    for child in children {
+                        if child.get("type").and_then(Value::as_str) == Some("text") {
+                            collect_inline_text(child, &mut direct);
+                        }
+                    }
+                }
+                if !direct.trim().is_empty() {
+                    out.body_parts.push(TextSection {
+                        block_id: active_block_id.map(str::to_owned),
+                        text: direct,
+                    });
+                }
+            }
+            if let Some(children) = obj.get("content").and_then(Value::as_array) {
+                for child in children {
+                    visit_doc_node(child, active_block_id, in_callout, out);
+                }
+            }
+        }
+        "inkWord" => {
+            if let Some(word_id) = obj
+                .get("attrs")
+                .and_then(Value::as_object)
+                .and_then(|a| a.get("id"))
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+            {
+                out.ink_locations.push(InkRefLocation {
+                    word_id: word_id.to_owned(),
+                    block_id: current_block_id.map(str::to_owned),
+                });
+            }
+        }
+        _ => {
+            if let Some(children) = obj.get("content").and_then(Value::as_array) {
+                for child in children {
+                    visit_doc_node(child, active_block_id, in_callout, out);
+                }
+            }
+        }
+    }
+}
+
+fn extract_doc_sections(doc: &Value) -> DocSections {
+    let mut out = DocSections {
+        body_parts: Vec::new(),
+        code_parts: Vec::new(),
+        callouts: Vec::new(),
+        ink_locations: Vec::new(),
+    };
+    visit_doc_node(doc, None, false, &mut out);
+    out
+}
+
+fn target_id_from_attrs(
+    attrs: &serde_json::Map<String, Value>,
+    allow_page_id_attr: bool,
+) -> Option<String> {
+    if let Some(href) = attrs.get("href").and_then(Value::as_str) {
+        if let Some(rest) = href.strip_prefix("sumi://page/") {
+            let target = rest.split(['?', '#', '/']).next().unwrap_or("").trim();
+            if !target.is_empty() {
+                return Some(target.to_owned());
+            }
+        }
+    }
+    if allow_page_id_attr {
+        if let Some(page_id) = attrs.get("pageId").and_then(Value::as_str) {
+            let target = page_id.trim();
+            if !target.is_empty() {
+                return Some(target.to_owned());
+            }
+        }
+    }
+    None
+}
+
+fn collect_page_links_recursive(
+    value: &Value,
+    self_page_id: &str,
+    seen: &mut HashSet<String>,
+    out: &mut Vec<String>,
+) {
+    match value {
+        Value::Object(obj) => {
+            if obj.get("type").and_then(Value::as_str) == Some("pageLink") {
+                if let Some(attrs) = obj.get("attrs").and_then(Value::as_object) {
+                    if let Some(target) = target_id_from_attrs(attrs, true) {
+                        if target != self_page_id && seen.insert(target.clone()) {
+                            out.push(target);
+                        }
+                    }
+                }
+            }
+            if let Some(Value::Array(marks)) = obj.get("marks") {
+                for mark in marks {
+                    let Some(mark_obj) = mark.as_object() else {
+                        continue;
+                    };
+                    let mark_type = mark_obj.get("type").and_then(Value::as_str);
+                    if !matches!(mark_type, Some("pageLink" | "link")) {
+                        continue;
+                    }
+                    let Some(attrs) = mark_obj.get("attrs").and_then(Value::as_object) else {
+                        continue;
+                    };
+                    let allow_page_id = mark_type == Some("pageLink");
+                    if let Some(target) = target_id_from_attrs(attrs, allow_page_id) {
+                        if target != self_page_id && seen.insert(target.clone()) {
+                            out.push(target);
+                        }
+                    }
+                }
+            }
+            for child in obj.values() {
+                collect_page_links_recursive(child, self_page_id, seen, out);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_page_links_recursive(item, self_page_id, seen, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn extract_page_links(doc: &Value, self_page_id: &str) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    collect_page_links_recursive(doc, self_page_id, &mut seen, &mut out);
+    out
+}
+
+fn sync_page_links(conn: &Connection, from_page: &str, doc: &Value) -> Result<(), BackendError> {
+    conn.execute("DELETE FROM page_links WHERE from_page = ?1", [from_page])?;
+    let targets = extract_page_links(doc, from_page);
+    for target in targets {
+        conn.execute(
+            "INSERT OR IGNORE INTO page_links (from_page, to_page)
+             SELECT ?1, id FROM pages WHERE id = ?2",
+            params![from_page, target],
+        )?;
+    }
+    Ok(())
+}
+
+fn rebuild_page_fts_on_conn(conn: &Connection, page_id: &str) -> Result<(), BackendError> {
+    let page_row: Option<(String, String)> = conn
+        .query_row(
+            "SELECT title, doc_json FROM pages WHERE id = ?1",
+            [page_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    conn.execute("DELETE FROM page_fts WHERE page_id = ?1", [page_id])?;
+    let Some((title, doc_json)) = page_row else {
+        return Ok(());
+    };
+
+    let sections = match serde_json::from_str::<Value>(&doc_json) {
+        Ok(parsed) => extract_doc_sections(&parsed),
+        Err(_) => DocSections {
+            body_parts: Vec::new(),
+            code_parts: Vec::new(),
+            callouts: Vec::new(),
+            ink_locations: Vec::new(),
+        },
+    };
+
+    let body = sections
+        .body_parts
+        .iter()
+        .map(|part| part.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let code = sections
+        .code_parts
+        .iter()
+        .map(|part| part.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let callouts = sections
+        .callouts
+        .iter()
+        .map(|callout| {
+            if callout.text.trim().is_empty() {
+                format!("[{}]", callout.kind)
+            } else {
+                format!("[{}] {}", callout.kind, callout.text)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    let mut ink_stmt = conn.prepare(
+        "SELECT recognized_text
+         FROM ink_words
+         WHERE page_id = ?1
+           AND recognized_text IS NOT NULL
+           AND TRIM(recognized_text) != ''
+         ORDER BY id ASC",
+    )?;
+    let ink_rows = ink_stmt.query_map([page_id], |row| row.get::<_, String>(0))?;
+    let mut ink_words = Vec::new();
+    for item in ink_rows {
+        ink_words.push(item?);
+    }
+    let ink_text = ink_words.join(" ");
+
+    conn.execute(
+        "INSERT INTO page_fts (page_id, title, body, code, ink_text, callouts)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![page_id, title, body, code, ink_text, callouts],
+    )?;
+    Ok(())
+}
+
+fn rebuild_page_index(
+    conn: &Connection,
+    page_id: &str,
+    doc_json: &str,
+) -> Result<(), BackendError> {
+    if let Ok(parsed) = serde_json::from_str::<Value>(doc_json) {
+        sync_page_links(conn, page_id, &parsed)?;
+    } else {
+        conn.execute("DELETE FROM page_links WHERE from_page = ?1", [page_id])?;
+    }
+    rebuild_page_fts_on_conn(conn, page_id)
+}
+
+fn tokenize_text(input: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    for ch in input.chars() {
+        if ch.is_alphanumeric() {
+            for lower in ch.to_lowercase() {
+                current.push(lower);
+            }
+        } else if !current.is_empty() {
+            tokens.push(std::mem::take(&mut current));
+        }
+    }
+    if !current.is_empty() {
+        tokens.push(current);
+    }
+    tokens
+}
+
+fn text_matches_all_tokens(text: &str, query_tokens: &[String]) -> bool {
+    if query_tokens.is_empty() {
+        return true;
+    }
+    let doc_tokens = tokenize_text(text);
+    query_tokens
+        .iter()
+        .all(|qt| doc_tokens.iter().any(|dt| dt.starts_with(qt)))
+}
+
+fn text_matches_any_token(text: &str, query_tokens: &[String]) -> bool {
+    if query_tokens.is_empty() {
+        return false;
+    }
+    let doc_tokens = tokenize_text(text);
+    query_tokens
+        .iter()
+        .any(|qt| doc_tokens.iter().any(|dt| dt.starts_with(qt)))
+}
+
+fn find_first_token_byte_offset(compact: &str, query_tokens: &[String]) -> Option<usize> {
+    if query_tokens.is_empty() {
+        return None;
+    }
+    let mut tok_start: Option<usize> = None;
+    let mut tok_buf = String::new();
+    for (idx, ch) in compact.char_indices() {
+        if ch.is_alphanumeric() {
+            if tok_start.is_none() {
+                tok_start = Some(idx);
+            }
+            for lower in ch.to_lowercase() {
+                tok_buf.push(lower);
+            }
+        } else if let Some(start) = tok_start.take() {
+            if query_tokens.iter().any(|qt| tok_buf.starts_with(qt)) {
+                return Some(start);
+            }
+            tok_buf.clear();
+        }
+    }
+    if let Some(start) = tok_start {
+        if query_tokens.iter().any(|qt| tok_buf.starts_with(qt)) {
+            return Some(start);
+        }
+    }
+    None
+}
+
+fn slice_char_window(
+    compact: &str,
+    center_byte: usize,
+    before_chars: usize,
+    max_chars: usize,
+) -> String {
+    let char_offsets: Vec<usize> = compact.char_indices().map(|(b, _)| b).collect();
+    if char_offsets.is_empty() {
+        return String::new();
+    }
+    let total_chars = char_offsets.len();
+    if total_chars <= max_chars {
+        return compact.to_owned();
+    }
+    let match_char_idx = char_offsets
+        .partition_point(|&b| b < center_byte)
+        .min(total_chars - 1);
+    let mut start_char = match_char_idx.saturating_sub(before_chars);
+    let end_char = (start_char + max_chars).min(total_chars);
+    if end_char - start_char < max_chars {
+        start_char = end_char.saturating_sub(max_chars);
+    }
+    let start_byte = char_offsets[start_char];
+    let end_byte = if end_char >= total_chars {
+        compact.len()
+    } else {
+        char_offsets[end_char]
+    };
+    let slice = compact[start_byte..end_byte].trim();
+    let mut out = String::new();
+    if start_char > 0 {
+        out.push_str("...");
+    }
+    out.push_str(slice);
+    if end_char < total_chars {
+        out.push_str("...");
+    }
+    out
+}
+
+fn extract_snippet(text: &str, raw_query: &str, tokens: &[String]) -> String {
+    let compact = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if compact.is_empty() {
+        return String::new();
+    }
+    let trimmed_query = raw_query.trim();
+    let match_byte = if !trimmed_query.is_empty() && compact.is_ascii() && trimmed_query.is_ascii()
+    {
+        let lower_compact = compact.to_ascii_lowercase();
+        let lower_query = trimmed_query.to_ascii_lowercase();
+        lower_compact
+            .find(&lower_query)
+            .or_else(|| find_first_token_byte_offset(&compact, tokens))
+            .unwrap_or(0)
+    } else {
+        find_first_token_byte_offset(&compact, tokens).unwrap_or(0)
+    };
+    slice_char_window(&compact, match_byte, 36, 120)
+}
+
+fn fetch_ink_words_text(
+    conn: &Connection,
+    page_id: &str,
+) -> Result<Vec<(String, String)>, BackendError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, recognized_text
+         FROM ink_words
+         WHERE page_id = ?1
+           AND recognized_text IS NOT NULL
+           AND TRIM(recognized_text) != ''
+         ORDER BY id ASC",
+    )?;
+    let rows = stmt.query_map([page_id], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })?;
+    let mut out = Vec::new();
+    for item in rows {
+        out.push(item?);
+    }
+    Ok(out)
+}
+
+struct SearchPageRow<'a> {
+    page_id: &'a str,
+    title: &'a str,
+    notebook_name: &'a str,
+    section_name: &'a str,
+    doc_json: &'a str,
+}
+
+fn build_search_hit(
+    conn: &Connection,
+    row: &SearchPageRow<'_>,
+    raw_query: &str,
+    tokens: &[String],
+    callout_kind: Option<&str>,
+) -> Result<Option<SearchHit>, BackendError> {
+    let SearchPageRow {
+        page_id,
+        title,
+        notebook_name,
+        section_name,
+        doc_json,
+    } = *row;
+    let sections = match serde_json::from_str::<Value>(doc_json) {
+        Ok(parsed) => extract_doc_sections(&parsed),
+        Err(_) => DocSections {
+            body_parts: Vec::new(),
+            code_parts: Vec::new(),
+            callouts: Vec::new(),
+            ink_locations: Vec::new(),
+        },
+    };
+
+    if let Some(target_kind) = callout_kind {
+        let matching_callouts: Vec<&CalloutSection> = sections
+            .callouts
+            .iter()
+            .filter(|c| c.kind.eq_ignore_ascii_case(target_kind))
+            .collect();
+        if matching_callouts.is_empty() {
+            return Ok(None);
+        }
+        let chosen = if tokens.is_empty() {
+            matching_callouts.first().copied()
+        } else {
+            matching_callouts
+                .iter()
+                .copied()
+                .find(|c| text_matches_all_tokens(&c.text, tokens))
+                .or_else(|| {
+                    matching_callouts
+                        .iter()
+                        .copied()
+                        .find(|c| text_matches_any_token(&c.text, tokens))
+                })
+        };
+        let Some(callout) = chosen else {
+            return Ok(None);
+        };
+        let snippet_source = if callout.text.trim().is_empty() {
+            format!("[{}]", callout.kind)
+        } else {
+            callout.text.clone()
+        };
+        let snippet = extract_snippet(&snippet_source, raw_query, tokens);
+        return Ok(Some(SearchHit {
+            page_id: page_id.to_owned(),
+            title: title.to_owned(),
+            notebook_name: notebook_name.to_owned(),
+            section_name: section_name.to_owned(),
+            snippet,
+            block_id: callout.block_id.clone(),
+            matched_field: SearchMatchField::Callout,
+        }));
+    }
+
+    let ink_words = fetch_ink_words_text(conn, page_id)?;
+    let ink_combined = ink_words
+        .iter()
+        .map(|(_, text)| text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    let find_ink_block = |match_tokens: &[String]| -> Option<String> {
+        let matched_word_id = ink_words
+            .iter()
+            .find(|(_, text)| text_matches_all_tokens(text, match_tokens))
+            .or_else(|| {
+                ink_words
+                    .iter()
+                    .find(|(_, text)| text_matches_any_token(text, match_tokens))
+            })
+            .or_else(|| ink_words.first())
+            .map(|(id, _)| id.as_str())?;
+        sections
+            .ink_locations
+            .iter()
+            .find(|loc| loc.word_id == matched_word_id)
+            .and_then(|loc| loc.block_id.clone())
+    };
+
+    let mut matched: Option<(SearchMatchField, Option<String>, String)> = None;
+
+    for strict in [true, false] {
+        let matcher = |text: &str| -> bool {
+            if strict {
+                text_matches_all_tokens(text, tokens)
+            } else {
+                text_matches_any_token(text, tokens)
+            }
+        };
+        if matcher(title) {
+            matched = Some((SearchMatchField::Title, None, title.to_owned()));
+            break;
+        }
+        if let Some(callout) = sections.callouts.iter().find(|c| matcher(&c.text)) {
+            matched = Some((
+                SearchMatchField::Callout,
+                callout.block_id.clone(),
+                callout.text.clone(),
+            ));
+            break;
+        }
+        if let Some(code) = sections.code_parts.iter().find(|c| matcher(&c.text)) {
+            matched = Some((
+                SearchMatchField::Code,
+                code.block_id.clone(),
+                code.text.clone(),
+            ));
+            break;
+        }
+        if let Some(body) = sections.body_parts.iter().find(|b| matcher(&b.text)) {
+            matched = Some((
+                SearchMatchField::Body,
+                body.block_id.clone(),
+                body.text.clone(),
+            ));
+            break;
+        }
+        if !ink_combined.is_empty() && matcher(&ink_combined) {
+            matched = Some((
+                SearchMatchField::Ink,
+                find_ink_block(tokens),
+                ink_combined.clone(),
+            ));
+            break;
+        }
+    }
+
+    let Some((matched_field, block_id, source_text)) = matched else {
+        return Ok(None);
+    };
+    let snippet = extract_snippet(&source_text, raw_query, tokens);
+    Ok(Some(SearchHit {
+        page_id: page_id.to_owned(),
+        title: title.to_owned(),
+        notebook_name: notebook_name.to_owned(),
+        section_name: section_name.to_owned(),
+        snippet,
+        block_id,
+        matched_field,
+    }))
 }
 
 fn instantiate_template_doc(doc_json: &str) -> Result<(String, Vec<HeadingRecord>), BackendError> {
@@ -243,7 +1002,11 @@ fn upsert_ink_word(
            baseline = excluded.baseline,
            strokes = excluded.strokes,
            raw_strokes = excluded.raw_strokes,
-           recognized_text = excluded.recognized_text",
+           recognized_text = CASE
+             WHEN excluded.recognized_text IS NOT NULL THEN excluded.recognized_text
+             WHEN ink_words.strokes = excluded.strokes THEN ink_words.recognized_text
+             ELSE NULL
+           END",
         params![
             word.id,
             page_id,
@@ -543,6 +1306,7 @@ impl Database {
                 ],
             )?;
         }
+        rebuild_page_index(&tx, &id, &doc_json)?;
         tx.commit()?;
         Ok(id)
     }
@@ -554,22 +1318,37 @@ impl Database {
         name: String,
     ) -> Result<(), BackendError> {
         let now = now_unix_ms();
-        let affected = match kind {
-            NodeKind::Notebook => self.conn.execute(
-                "UPDATE notebooks SET name = ?1, updated_at = ?2 WHERE id = ?3",
-                params![name, now, id],
-            )?,
-            NodeKind::Section => self.conn.execute(
-                "UPDATE sections SET name = ?1, updated_at = ?2 WHERE id = ?3",
-                params![name, now, id],
-            )?,
-            NodeKind::Page => self.conn.execute(
-                "UPDATE pages SET title = ?1, updated_at = ?2 WHERE id = ?3",
-                params![name, now, id],
-            )?,
-        };
-        if affected == 0 {
-            return Err(BackendError::NotFound(format!("{kind:?} {id}")));
+        match kind {
+            NodeKind::Notebook => {
+                let affected = self.conn.execute(
+                    "UPDATE notebooks SET name = ?1, updated_at = ?2 WHERE id = ?3",
+                    params![name, now, id],
+                )?;
+                if affected == 0 {
+                    return Err(BackendError::NotFound(format!("{kind:?} {id}")));
+                }
+            }
+            NodeKind::Section => {
+                let affected = self.conn.execute(
+                    "UPDATE sections SET name = ?1, updated_at = ?2 WHERE id = ?3",
+                    params![name, now, id],
+                )?;
+                if affected == 0 {
+                    return Err(BackendError::NotFound(format!("{kind:?} {id}")));
+                }
+            }
+            NodeKind::Page => {
+                let tx = self.conn.unchecked_transaction()?;
+                let affected = tx.execute(
+                    "UPDATE pages SET title = ?1, updated_at = ?2 WHERE id = ?3",
+                    params![name, now, id],
+                )?;
+                if affected == 0 {
+                    return Err(BackendError::NotFound(format!("{kind:?} {id}")));
+                }
+                rebuild_page_fts_on_conn(&tx, &id)?;
+                tx.commit()?;
+            }
         }
         Ok(())
     }
@@ -916,6 +1695,7 @@ impl Database {
             )?;
         }
 
+        rebuild_page_index(&tx, &payload.id, &payload.doc_json)?;
         tx.commit()?;
         Ok(new_rev)
     }
@@ -1081,6 +1861,25 @@ impl Database {
                 normalized.page_id = page_id.clone();
                 upsert_sketch(&tx, &page_id, &normalized)?;
             }
+            tx.execute("DELETE FROM headings WHERE page_id = ?1", [&page_id])?;
+            if let Ok(parsed) = serde_json::from_str::<Value>(&snapshot.doc_json) {
+                let mut headings = Vec::new();
+                collect_headings(&parsed, &mut headings);
+                for heading in &headings {
+                    tx.execute(
+                        "INSERT INTO headings (page_id, block_id, level, text, position)
+                         VALUES (?1, ?2, ?3, ?4, ?5)",
+                        params![
+                            page_id,
+                            heading.block_id,
+                            heading.level,
+                            heading.text,
+                            heading.position
+                        ],
+                    )?;
+                }
+            }
+            rebuild_page_index(&tx, &page_id, &snapshot.doc_json)?;
             tx.commit()?;
             page_id
         };
@@ -1187,5 +1986,241 @@ impl Database {
             return Err(BackendError::NotFound(format!("template {id}")));
         }
         Ok(())
+    }
+
+    pub fn search(
+        &self,
+        query: &str,
+        callout_kind: Option<&str>,
+    ) -> Result<Vec<SearchHit>, BackendError> {
+        let trimmed_query = query.trim();
+        let normalized_kind = callout_kind.map(str::trim).filter(|s| !s.is_empty());
+        if trimmed_query.is_empty() && normalized_kind.is_none() {
+            return Ok(Vec::new());
+        }
+
+        let tokens = tokenize_text(trimmed_query);
+        if !trimmed_query.is_empty() && tokens.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let mut rows_data: Vec<(String, String, String, String, String)> = Vec::new();
+        if tokens.is_empty() {
+            if let Some(kind) = normalized_kind {
+                let kind_tokens = tokenize_text(kind);
+                if kind_tokens.is_empty() {
+                    return Ok(Vec::new());
+                }
+                let mut stmt = self.conn.prepare(
+                    "SELECT p.id, p.title, n.name, s.name, p.doc_json
+                     FROM pages p
+                     JOIN sections s ON s.id = p.section_id
+                     JOIN notebooks n ON n.id = s.notebook_id
+                     WHERE p.deleted_at IS NULL
+                       AND p.doc_json LIKE '%callout%'
+                     ORDER BY p.updated_at DESC, p.title ASC
+                     LIMIT 200",
+                )?;
+                let rows = stmt.query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, String>(4)?,
+                    ))
+                })?;
+                for item in rows {
+                    rows_data.push(item?);
+                }
+            }
+        } else {
+            let fts_expr = if normalized_kind.is_some() {
+                tokens
+                    .iter()
+                    .map(|t| format!("callouts : \"{t}\"*"))
+                    .collect::<Vec<_>>()
+                    .join(" AND ")
+            } else {
+                tokens
+                    .iter()
+                    .map(|t| format!("\"{t}\"*"))
+                    .collect::<Vec<_>>()
+                    .join(" AND ")
+            };
+            let mut stmt = self.conn.prepare(
+                "SELECT p.id, p.title, n.name, s.name, p.doc_json
+                 FROM page_fts
+                 JOIN pages p ON p.id = page_fts.page_id
+                 JOIN sections s ON s.id = p.section_id
+                 JOIN notebooks n ON n.id = s.notebook_id
+                 WHERE page_fts MATCH ?1
+                   AND p.deleted_at IS NULL
+                 ORDER BY bm25(page_fts, 0.0, 10.0, 2.0, 2.0, 4.0, 3.0) ASC, p.updated_at DESC
+                 LIMIT 100",
+            )?;
+            let rows = stmt.query_map([&fts_expr], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                ))
+            })?;
+            for item in rows {
+                rows_data.push(item?);
+            }
+        }
+
+        let mut hits = Vec::new();
+        for (page_id, title, notebook_name, section_name, doc_json) in rows_data {
+            if let Some(hit) = build_search_hit(
+                &self.conn,
+                &SearchPageRow {
+                    page_id: &page_id,
+                    title: &title,
+                    notebook_name: &notebook_name,
+                    section_name: &section_name,
+                    doc_json: &doc_json,
+                },
+                trimmed_query,
+                &tokens,
+                normalized_kind,
+            )? {
+                hits.push(hit);
+            }
+        }
+        Ok(hits)
+    }
+
+    pub fn list_backlinks(&self, page_id: &str) -> Result<Vec<BacklinkSummary>, BackendError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT p.id, p.title, n.name, s.name
+             FROM page_links pl
+             JOIN pages p ON p.id = pl.from_page
+             JOIN sections s ON s.id = p.section_id
+             JOIN notebooks n ON n.id = s.notebook_id
+             WHERE pl.to_page = ?1
+               AND p.deleted_at IS NULL
+             ORDER BY p.updated_at DESC, p.title ASC",
+        )?;
+        let rows = stmt.query_map([page_id], |row| {
+            Ok(BacklinkSummary {
+                page_id: row.get(0)?,
+                title: row.get(1)?,
+                notebook_name: row.get(2)?,
+                section_name: row.get(3)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for item in rows {
+            out.push(item?);
+        }
+        Ok(out)
+    }
+
+    pub fn rebuild_page_fts(&self, page_id: &str) -> Result<(), BackendError> {
+        rebuild_page_fts_on_conn(&self.conn, page_id)
+    }
+
+    pub fn update_ink_recognized_text(
+        &self,
+        word_id: &str,
+        text: &str,
+    ) -> Result<String, BackendError> {
+        let tx = self.conn.unchecked_transaction()?;
+        let page_id: Option<String> = tx
+            .query_row(
+                "SELECT page_id FROM ink_words WHERE id = ?1",
+                [word_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let Some(page_id) = page_id else {
+            return Err(BackendError::NotFound(format!("ink word {word_id}")));
+        };
+        let cleaned = text.trim();
+        tx.execute(
+            "UPDATE ink_words SET recognized_text = ?1 WHERE id = ?2",
+            params![cleaned, word_id],
+        )?;
+        rebuild_page_fts_on_conn(&tx, &page_id)?;
+        tx.commit()?;
+        Ok(page_id)
+    }
+
+    pub fn list_pending_ink_words(
+        &self,
+        page_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<PendingInkWord>, BackendError> {
+        let limit_i64 = i64::try_from(limit).unwrap_or(i64::MAX);
+        let mut stmt = self.conn.prepare(
+            "SELECT w.id, w.page_id, w.strokes
+             FROM ink_words w
+             JOIN pages p ON p.id = w.page_id
+             WHERE p.deleted_at IS NULL
+               AND w.recognized_text IS NULL
+               AND (?1 IS NULL OR w.page_id = ?1)
+             ORDER BY w.id ASC
+             LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![page_id, limit_i64], |row| {
+            Ok(PendingInkWord {
+                id: row.get(0)?,
+                page_id: row.get(1)?,
+                strokes: row.get(2)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for item in rows {
+            out.push(item?);
+        }
+        Ok(out)
+    }
+
+    pub fn count_pending_ink_words(&self) -> Result<usize, BackendError> {
+        let count: i64 = self.conn.query_row(
+            "SELECT COUNT(*)
+             FROM ink_words w
+             JOIN pages p ON p.id = w.page_id
+             WHERE p.deleted_at IS NULL
+               AND w.recognized_text IS NULL",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(usize::try_from(count.max(0)).unwrap_or(usize::MAX))
+    }
+
+    pub fn apply_recognized_ink_batch(
+        &mut self,
+        updates: &[(String, String, Vec<u8>, String)],
+    ) -> Result<u32, BackendError> {
+        if updates.is_empty() {
+            return Ok(0);
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut touched_pages = HashSet::new();
+        let mut updated_count = 0u32;
+        for (word_id, page_id, original_strokes, text) in updates {
+            let affected = tx.execute(
+                "UPDATE ink_words
+                 SET recognized_text = ?1
+                 WHERE id = ?2 AND strokes = ?3",
+                params![text.trim(), word_id, original_strokes],
+            )?;
+            if affected > 0 {
+                updated_count += 1;
+                touched_pages.insert(page_id.as_str());
+            }
+        }
+        for page_id in touched_pages {
+            rebuild_page_fts_on_conn(&tx, page_id)?;
+        }
+        tx.commit()?;
+        Ok(updated_count)
     }
 }
