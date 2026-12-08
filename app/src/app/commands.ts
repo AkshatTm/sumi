@@ -16,6 +16,7 @@ import {
   detectCodeLanguage,
   parseVsCodeClipboardMode,
 } from '../editor/languageDetect';
+import { PEN_COMMANDS } from '../input/penCommands';
 import { getStripControl } from '../input/stripSurfaceBridge';
 import { getEffectiveShortcut } from '../settings/keymapStore';
 import { useEditorUiStore } from '../stores/editorUiStore';
@@ -700,8 +701,10 @@ function withLiveShortcut(command: CommandDefinition): CommandDefinition {
   });
 }
 
-export const COMMAND_REGISTRY: readonly CommandDefinition[] =
-  BASE_COMMANDS.map(withLiveShortcut);
+export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
+  ...BASE_COMMANDS,
+  ...PEN_COMMANDS,
+].map(withLiveShortcut);
 
 const COMMAND_MAP = new Map<string, CommandDefinition>(
   COMMAND_REGISTRY.map((command) => [command.id, command]),
