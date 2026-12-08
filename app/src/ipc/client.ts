@@ -702,7 +702,7 @@ export function createMemoryIpcAdapter(
   const pageLinks = new Map<string, Set<string>>();
   const drafts = new Map<string, number[]>();
   const versions = new Map<number, StoredVersion>();
-  const settings = new Map<string, string>();
+  const settings = new Map<string, string>([['onboardingComplete', '1']]);
   const notebookFonts = new Map<string, NotebookFonts>();
   const images = new Map<string, { pageId: string; payload: ImagePayload }>();
   const pageMeta = new Map<string, PageMeta>();

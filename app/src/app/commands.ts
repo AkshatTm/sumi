@@ -333,6 +333,14 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
     run: (ctx) => ctx.openPageLinkModal(),
   },
   {
+    id: 'help.welcome',
+    title: 'Show Welcome Tour',
+    category: 'Navigation',
+    shortcut: shortcutFor('help.welcome'),
+    keywords: ['welcome', 'tour', 'onboarding', 'help', 'getting started'],
+    run: () => useScreensStore.getState().show('welcome'),
+  },
+  {
     id: 'settings.open',
     title: 'Settings',
     category: 'Navigation',

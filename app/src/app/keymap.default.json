@@ -63,5 +63,6 @@
   "page.ruleCollege": "Ctrl+Alt+L",
   "page.ruleGrid": "Ctrl+Alt+G",
   "page.ruleNone": "Ctrl+Alt+N",
-  "notebook.settings": "Ctrl+Alt+,"
+  "notebook.settings": "Ctrl+Alt+,",
+  "help.welcome": "Ctrl+Alt+/"
 }

@@ -36,6 +36,7 @@ import { getRuntimeInfo, isTauriRuntime } from './ipc/client';
 import type { RuntimeInfo } from './ipc/types';
 import { navigateBack, navigateForward } from './navigation/navigate';
 import { useNavigationAvailability } from './navigation/useNavigationAvailability';
+import { useFirstRunWelcome, WelcomeTour } from './onboarding/WelcomeTour';
 import { useEmptyStateStore } from './page/emptyStateStore';
 import { RegisterPage } from './page/RegisterPage';
 import { CheatSheet } from './palette/CheatSheet';
@@ -142,6 +143,7 @@ export function App() {
   const { canGoBack, canGoForward } = useNavigationAvailability();
 
   useSelectionSync();
+  useFirstRunWelcome();
 
   useEffect(() => {
     if (isTauriRuntime()) {
@@ -691,6 +693,7 @@ export function App() {
         open={templatePickerOpen}
         onClose={() => setTemplatePickerOpen(false)}
       />
+      <WelcomeTour />
       <CalibrationModal />
       <CheatSheet open={cheatSheetOpen} />
       <PerfOverlay />
