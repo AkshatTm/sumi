@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Sumi",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "identifier": "dev.akshat.sumi",
   "build": {
     "beforeDevCommand": "pnpm --filter sumi dev",
@@ -18,7 +18,8 @@
         "height": 900,
         "minWidth": 1000,
         "minHeight": 700,
-        "decorations": true,
+        "decorations": false,
+        "transparent": true,
         "additionalBrowserArgs": "--force_high_performance_gpu --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
       }
     ],
@@ -28,12 +29,33 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
+    "publisher": "Akshat",
+    "copyright": "© 2026 Akshat. MIT License.",
+    "category": "Productivity",
+    "shortDescription": "Sumi, a pen-first notebook for Windows.",
+    "longDescription": "Sumi is an offline, pen-first notebook for Windows. Write with a pen, type with the keyboard, and keep every note on your own machine.",
+    "licenseFile": "../LICENSE",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
-      "icons/icon.ico"
-    ]
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp",
+        "displayLanguageSelector": false,
+        "languages": ["English"],
+        "startMenuFolder": "Sumi"
+      }
+    }
   }
 }

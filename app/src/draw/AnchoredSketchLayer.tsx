@@ -14,6 +14,8 @@ import {
   startLassoBoxMouseDrag,
 } from './sketchActions';
 
+const HIGHLIGHT_COLOR = 3;
+
 export interface SketchPathsAndLassoProps {
   sketchId: string;
   strokes: readonly SketchStrokeData[];
@@ -52,7 +54,10 @@ export function SketchPathsAndLasso({
 
   return (
     <>
-      {strokes.map((stroke) => (
+      {[
+        ...strokes.filter((stroke) => stroke.color === HIGHLIGHT_COLOR),
+        ...strokes.filter((stroke) => stroke.color !== HIGHLIGHT_COLOR),
+      ].map((stroke) => (
         <path
           key={stroke.id}
           data-sketch-stroke-id={stroke.id}

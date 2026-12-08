@@ -32,6 +32,7 @@ export interface PointerTelemetry {
 export interface ModeState {
   mode: InputMode;
   returnModeFromErase: 'write' | 'draw';
+  handMode: boolean;
   lassoActive: boolean;
   fullPage: boolean;
   sidebarOpen: boolean;
@@ -45,6 +46,8 @@ export interface ModeState {
   setMode: (mode: InputMode) => void;
   toggleDrawMode: () => void;
   toggleEraseMode: () => void;
+  setHandMode: (handMode: boolean) => void;
+  toggleHandMode: () => void;
   setLassoActive: (active: boolean) => void;
   setFullPage: (fullPage: boolean) => void;
   toggleFullPage: () => void;
@@ -87,9 +90,10 @@ export const INITIAL_POINTER_TELEMETRY: PointerTelemetry = {
   timestamp: 0,
 };
 
-export const useModeStore = create<ModeState>((set) => ({
+export const useModeStore = create<ModeState>((set, get) => ({
   mode: 'write',
   returnModeFromErase: 'write',
+  handMode: false,
   lassoActive: false,
   fullPage: false,
   sidebarOpen: true,
@@ -123,6 +127,17 @@ export const useModeStore = create<ModeState>((set) => ({
         returnModeFromErase: state.mode === 'draw' ? 'draw' : 'write',
       };
     }),
+  setHandMode: (handMode) =>
+    set(
+      handMode
+        ? {
+            handMode,
+            mode: 'write' as const,
+            returnModeFromErase: 'write' as const,
+          }
+        : { handMode },
+    ),
+  toggleHandMode: () => get().setHandMode(!get().handMode),
   setLassoActive: (lassoActive) =>
     set((state) =>
       state.lassoActive === lassoActive ? state : { lassoActive },
@@ -178,6 +193,7 @@ export const useModeStore = create<ModeState>((set) => ({
     set({
       mode: 'write',
       returnModeFromErase: 'write',
+      handMode: false,
       lassoActive: false,
       fullPage: false,
       sidebarOpen: true,

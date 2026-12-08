@@ -8,6 +8,19 @@ pub mod recognition;
 
 use tauri::Manager;
 
+fn apply_window_backdrop(app: &tauri::App) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    #[cfg(windows)]
+    let mica_applied = window_vibrancy::apply_mica(&window, Some(true)).is_ok();
+    #[cfg(not(windows))]
+    let mica_applied = false;
+    if !mica_applied {
+        let _ = window.set_background_color(Some(tauri::window::Color(17, 13, 24, 255)));
+    }
+}
+
 pub fn run() {
     let _log_guard = logging::init();
     if let Err(err) = tauri::Builder::default()
@@ -15,6 +28,7 @@ pub fn run() {
             let state = db::AppState::open_default();
             jobs::start_background_jobs(state.clone());
             app.manage(state);
+            apply_window_backdrop(app);
             Ok(())
         })
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -61,6 +75,14 @@ pub fn run() {
             commands::get_recognition_status,
             commands::trigger_recognition_now,
             commands::list_trash,
+            commands::get_notebook_fonts,
+            commands::set_notebook_fonts,
+            commands::save_image,
+            commands::get_image,
+            commands::duplicate_page,
+            commands::list_page_meta,
+            commands::set_page_starred,
+            commands::set_page_zoom,
             export::commands::export_page_markdown,
             export::commands::export_notebook_markdown,
             export::commands::export_page_html,

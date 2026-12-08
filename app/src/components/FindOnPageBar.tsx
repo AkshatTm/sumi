@@ -151,7 +151,7 @@ export function FindOnPageBar() {
       data-testid="find-on-page-bar"
       data-sumi-pen-ignore="true"
       aria-label="Find on page"
-      className="absolute top-3 right-4 z-40 flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)]"
+      className="absolute top-3 right-4 z-40 flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)]"
     >
       <input
         ref={inputRef}
@@ -173,13 +173,13 @@ export function FindOnPageBar() {
           }
         }}
         placeholder="Find on page…"
-        className="w-[170px] bg-[var(--bg-code)] border border-[var(--line)] rounded-[6px] px-2 py-0.5 text-[12px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)]"
+        className="w-[170px] bg-[var(--bg-code)] border border-[var(--line)] rounded-[4px] px-2 py-0.5 text-[12px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)]"
       />
 
       <span
         data-testid="find-on-page-count"
         style={{ fontFamily: 'var(--font-code)' }}
-        className="min-w-[82px] text-center text-[11px] text-[var(--text-muted)]"
+        className="min-w-[82px] text-center text-[12px] text-[var(--text-muted)]"
       >
         {statusLabel}
       </span>
@@ -190,7 +190,7 @@ export function FindOnPageBar() {
         aria-label="Previous match"
         disabled={matches.length === 0}
         onClick={() => stepMatch(-1)}
-        className="px-1.5 py-0.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-40 cursor-pointer"
+        className="w-[24px] h-[24px] flex items-center justify-center rounded-[4px] border border-[var(--line)] bg-[var(--bg-page)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-40 cursor-pointer"
       >
         ↑
       </button>
@@ -201,7 +201,7 @@ export function FindOnPageBar() {
         aria-label="Next match"
         disabled={matches.length === 0}
         onClick={() => stepMatch(1)}
-        className="px-1.5 py-0.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-40 cursor-pointer"
+        className="w-[24px] h-[24px] flex items-center justify-center rounded-[4px] border border-[var(--line)] bg-[var(--bg-page)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-40 cursor-pointer"
       >
         ↓
       </button>
@@ -211,7 +211,7 @@ export function FindOnPageBar() {
         data-testid="find-on-page-close"
         aria-label="Close find bar"
         onClick={handleClose}
-        className="px-1.5 py-0.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
+        className="w-[24px] h-[24px] flex items-center justify-center rounded-[4px] border border-[var(--line)] bg-[var(--bg-page)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
       >
         ✕
       </button>

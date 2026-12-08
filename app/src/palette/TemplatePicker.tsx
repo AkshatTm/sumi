@@ -231,7 +231,7 @@ export function TemplatePicker({ open, onClose }: TemplatePickerProps) {
               data-testid="new-template-btn"
               data-template-action="true"
               onClick={startNewTemplate}
-              className="px-2 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[12px] text-[var(--accent)] hover:border-[var(--accent)]"
+              className="px-2 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-page)] text-[12px] text-[var(--accent)] hover:border-[var(--accent)]"
             >
               + New Template
             </button>
@@ -255,7 +255,7 @@ export function TemplatePicker({ open, onClose }: TemplatePickerProps) {
                   )
                 }
                 placeholder="Template name"
-                className="px-2.5 py-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)]"
+                className="px-2.5 py-1.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)]"
               />
             </label>
 
@@ -272,7 +272,7 @@ export function TemplatePicker({ open, onClose }: TemplatePickerProps) {
                   )
                 }
                 placeholder="custom-template"
-                className="px-2.5 py-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] disabled:opacity-60"
+                className="px-2.5 py-1.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] disabled:opacity-60"
               />
             </label>
 
@@ -288,7 +288,7 @@ export function TemplatePicker({ open, onClose }: TemplatePickerProps) {
                   )
                 }
                 style={{ fontFamily: 'var(--font-code)' }}
-                className="px-2.5 py-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-code)] text-[12px] text-[var(--text)] resize-y"
+                className="px-2.5 py-1.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[12px] text-[var(--text)] resize-y"
               />
             </label>
 
@@ -309,7 +309,7 @@ export function TemplatePicker({ open, onClose }: TemplatePickerProps) {
                   setEditing(null);
                   setEditorError(null);
                 }}
-                className="px-3 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)]"
+                className="px-3 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-page)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)]"
               >
                 Cancel
               </button>
@@ -317,7 +317,7 @@ export function TemplatePicker({ open, onClose }: TemplatePickerProps) {
                 type="button"
                 data-testid="template-editor-save"
                 onClick={() => void handleSaveTemplate()}
-                className="px-3 py-1 rounded-[6px] border border-[var(--accent)] bg-[var(--bg-page)] text-[12px] text-[var(--accent)]"
+                className="px-3 py-1 rounded-[4px] border border-[var(--accent)] bg-[var(--bg-page)] text-[12px] text-[var(--accent)]"
               >
                 Save Template
               </button>
@@ -340,7 +340,7 @@ export function TemplatePicker({ open, onClose }: TemplatePickerProps) {
                         ? 'var(--bg-page)'
                         : 'transparent',
                     }}
-                    className="rounded-[6px] px-2 py-1.5 flex items-center justify-between gap-2 border border-transparent hover:bg-[var(--bg-page)]"
+                    className="rounded-[4px] px-2 py-1.5 flex items-center justify-between gap-2 border border-transparent hover:bg-[var(--bg-page)]"
                   >
                     <button
                       type="button"
@@ -366,7 +366,7 @@ export function TemplatePicker({ open, onClose }: TemplatePickerProps) {
                         data-testid={`template-edit-${tpl.id}`}
                         data-template-action="true"
                         onClick={() => startEditTemplate(tpl)}
-                        className="px-2 py-0.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text)]"
+                        className="px-2 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-page)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text)]"
                       >
                         Edit
                       </button>
@@ -377,7 +377,7 @@ export function TemplatePicker({ open, onClose }: TemplatePickerProps) {
                           data-testid={`template-delete-${tpl.id}`}
                           data-template-action="true"
                           onClick={() => void deleteTemplate(tpl.id)}
-                          className="px-2 py-0.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[11px] text-[var(--text-muted)] hover:text-[var(--mode-erase)]"
+                          className="px-2 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-page)] text-[11px] text-[var(--text-muted)] hover:text-[var(--mode-erase)]"
                         >
                           Del
                         </button>

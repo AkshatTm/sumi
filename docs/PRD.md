@@ -2,7 +2,7 @@
 
 | Field          | Value                                                                                  |
 | -------------- | -------------------------------------------------------------------------------------- |
-| Product        | Sumi (墨)                                                                              |
+| Product        | Sumi                                                                                   |
 | Owner          | Akshat Tomar                                                                           |
 | Platform       | Windows 11 desktop, local-only                                                         |
 | Input hardware | HUION HS64 screenless pen tablet + laptop keyboard + touchpad                          |
@@ -111,15 +111,15 @@ Priority: **P0** = needed for the MVP (through Phase 4) · **P1** = Phases 5–6
 
 ### 8.1 Input model
 
-| ID    | Requirement                                                                                                                                                                         | Priority |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| IN-01 | Pointer events with `pointerType === 'pen'` only ever produce ink, an eraser action or a lasso selection. They never click UI, focus elements or move the caret.                    | P0       |
-| IN-02 | Mouse, touchpad and keyboard handle all pointing, clicking, selection, scrolling and commands.                                                                                      | P0       |
-| IN-03 | Lower pen button (driver Pan/Scroll) scrolls the page and pans inside sketches.                                                                                                     | P0       |
-| IN-04 | Holding the upper pen button (`buttons & 2`) while dragging draws a lasso that selects ink. Fallback: the driver sends `F13`, and the app treats `F13` key-down/key-up as the hold. | P0       |
-| IN-05 | Tablet keys: 1 = size up (`Ctrl+]`), 2 = size down (`Ctrl+[`), 3 = toggle free-draw (`Ctrl+T`), 4 = full page view (`F11`).                                                         | P0       |
-| IN-06 | If a mouse-type pointer presses inside the writing strip, show a non-blocking banner saying the pen is not detected as a pen.                                                       | P0       |
-| IN-07 | A hover dot follows the pen before contact. Its colour shows the mode: white = write, amber = free-draw, red = eraser.                                                              | P0       |
+| ID    | Requirement                                                                                                                                                                                                                                              | Priority |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| IN-01 | Pointer events with `pointerType === 'pen'` only ever produce ink, an eraser action or a lasso selection. They never click UI, focus elements or move the caret. This applies in Write and Free-draw modes; Hand mode (PN-03) is the explicit exception. | P0       |
+| IN-02 | Mouse, touchpad and keyboard handle all pointing, clicking, selection, scrolling and commands.                                                                                                                                                           | P0       |
+| IN-03 | Lower pen button (driver Pan/Scroll) scrolls the page and pans inside sketches.                                                                                                                                                                          | P0       |
+| IN-04 | Holding the upper pen button (`buttons & 2`) while dragging draws a lasso that selects ink. Fallback: the driver sends `F13`, and the app treats `F13` key-down/key-up as the hold.                                                                      | P0       |
+| IN-05 | Tablet keys: 1 = size up (`Ctrl+]`), 2 = size down (`Ctrl+[`), 3 = toggle free-draw (`Ctrl+T`), 4 = full page view (`F11`).                                                                                                                              | P0       |
+| IN-06 | If a mouse-type pointer presses inside the writing strip, show a non-blocking banner saying the pen is not detected as a pen.                                                                                                                            | P0       |
+| IN-07 | A hover dot follows the pen before contact. Its colour shows the mode: white = write, amber = free-draw, red = eraser.                                                                                                                                   | P0       |
 
 ### 8.2 Writing strip and normalization
 
@@ -147,14 +147,14 @@ Priority: **P0** = needed for the MVP (through Phase 4) · **P1** = Phases 5–6
 
 ### 8.4 Ink words
 
-| ID    | Requirement                                                                                                           | Priority |
-| ----- | --------------------------------------------------------------------------------------------------------------------- | -------- |
-| IW-01 | Each committed word is an inline node that wraps and reflows with the paragraph.                                      | P0       |
-| IW-02 | Typed words and ink words can be mixed on one line.                                                                   | P0       |
-| IW-03 | Ink words support touchpad selection, `Backspace`, cut, copy, paste and undo.                                         | P0       |
-| IW-04 | `Ctrl+Backspace` deletes the last word.                                                                               | P0       |
-| IW-05 | Select two adjacent ink words + `Ctrl+J` joins them. Caret inside an ink word + `Space` splits it at the nearest gap. | P0       |
-| IW-06 | Ink colours: `Alt+1` white, `Alt+2` blue, `Alt+3` red, `Alt+4` highlighter.                                           | P0       |
+| ID    | Requirement                                                                                                                                  | Priority |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| IW-01 | Each committed word is an inline node that wraps and reflows with the paragraph.                                                             | P0       |
+| IW-02 | Typed words and ink words can be mixed on one line.                                                                                          | P0       |
+| IW-03 | Ink words support touchpad selection, `Backspace`, cut, copy, paste and undo.                                                                | P0       |
+| IW-04 | `Ctrl+Backspace` deletes the last word.                                                                                                      | P0       |
+| IW-05 | Select two adjacent ink words + `Ctrl+J` joins them. Caret inside an ink word + `Space` splits it at the nearest gap.                        | P0       |
+| IW-06 | Three pens with the same stroke thickness: `Alt+1` Pen, `Alt+2` Red pen, `Alt+3` Highlighter (see PN-01, replaces the earlier four colours). | P0       |
 
 ### 8.5 Free-draw mode
 
@@ -231,6 +231,64 @@ Priority: **P0** = needed for the MVP (through Phase 4) · **P1** = Phases 5–6
 
 ---
 
+### 8.12 Phase 7 · OneNote-style UX
+
+Target look: OneNote desktop in dark mode with the OneMore code box (`docs/reference/`). See `DESIGN.md`.
+
+**Layout**
+
+| ID    | Requirement                                                                                                                                                                                                                                                                                                | Priority |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| UX-01 | Three panes: (1) notebooks with their sections, each section with a colour bar chosen from 8 muted colours, and "+ New Section"; (2) the page list of the selected section with "Add Page" and a sort control; (3) the page. Panes 1 and 2 are collapsible (`Ctrl+Shift+S`, `Ctrl+Shift+D`) and resizable. | P1       |
+| UX-02 | Custom title bar (`decorations: false`, drag region) with app icon, back/forward buttons, a centered search box that opens search, and window controls. Windows 11 Mica where available, solid dark fallback.                                                                                              | P1       |
+| UX-03 | Page header: large editable title, thin underline, created date and time in muted text.                                                                                                                                                                                                                    | P1       |
+| UX-04 | Ruled page: red margin line, faint horizontal rules, first rule below the header. Rule style per page: Wide (default), College, Grid, None, from the palette.                                                                                                                                              | P1       |
+| UX-05 | Back/forward page navigation (`Alt+←` / `Alt+→`) and recent pages in the quick switcher.                                                                                                                                                                                                                   | P1       |
+| UX-06 | Page actions from the right-click menu and the palette: duplicate, move to another section, star ("revise later"); a "Starred" filter in the page list.                                                                                                                                                    | P2       |
+
+**Pens and modes**
+
+| ID    | Requirement                                                                                                                                                                                                                                                            | Priority |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| PN-01 | Exactly three pens with the same stroke thickness: Pen (default ink colour), Red pen, Highlighter (translucent yellow, drawn beneath ink). `Alt+1`, `Alt+2`, `Alt+3`.                                                                                                  | P0       |
+| PN-02 | A slim pen bar at the top right of the page: three pens, eraser, current mode; mouse-clickable; active pen clearly highlighted.                                                                                                                                        | P1       |
+| PN-03 | Two modes, Write and Hand. Write = current behaviour. Hand: the pen acts as a pointer — tap clicks, drag on the page pans/scrolls, press-and-hold then drag selects. `Ctrl+Shift+H`, a pen bar button, and a bindable command. Mode badge and hover dot show the mode. | P0       |
+
+**Code blocks**
+
+| ID    | Requirement                                                                                                                                                                                                                      | Priority |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| CB-01 | Slash menu: `/` at the start of a line opens a filterable block menu. `/cpp`, `/py`/`/python`, `/rust`/`/rs` + `Enter` create a code block in that language. Also `/code`, `/callout`, `/toggle`, `/divider`, `/todo`, `/image`. | P0       |
+| CB-02 | OneMore-style code box: header with language name (click to change), copy, collapse; monospace; italic comments; soft border.                                                                                                    | P1       |
+| CB-03 | VS Code colours: CodeMirror 6 + `@uiw/codemirror-theme-vscode` (`vscodeDark`) by default. VS Code clipboard `vscode-editor-data` may be used for language detection only; never store frozen HTML colours.                       | P1       |
+| CB-04 | Pasting code outside a code block offers "Paste as code block" via a small inline prompt; `Ctrl+Shift+C` keeps working.                                                                                                          | P2       |
+
+**Typography**
+
+| ID    | Requirement                                                                                                                                                                                                                                                                                                            | Priority |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| TY-01 | All UI text uses Inter, bundled locally (`@fontsource-variable/inter`).                                                                                                                                                                                                                                                | P1       |
+| TY-02 | Per-notebook font for typed text and titles: Inter, Baskerville Old Face (system via `local()`, Libre Baskerville fallback), Poppins, Roboto, Manrope, DM Sans, IBM Plex Sans, Lora, Source Serif 4, SF Pro Display (only if installed, never bundled). Code font: Cascadia Code (system) or JetBrains Mono (bundled). | P2       |
+| TY-03 | Migration adds `notebooks.font_family` (default Inter) and `notebooks.code_font` (default Cascadia Code).                                                                                                                                                                                                              | P1       |
+
+**Normalization**
+
+| ID    | Requirement                                                                                                                                                                                                | Priority |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| NZ-01 | Body: baseline on a rule; x-height 45–50% of rule spacing; ascenders ≤ ~90% of the way to the rule above; descenders ≤ 30% of spacing below the baseline. Occasional overshoot is acceptable.              | P0       |
+| NZ-02 | Automated test over all fixtures: for Body, ≥ 95% of normalized points inside [rule above, baseline + 0.30 × spacing]; Sub-heading and Heading baselines on rules and spanning exactly 2 and 3 rule lines. | P0       |
+| NZ-03 | Visual check of three written lines against the rules (screenshot), plus a real-pen human check.                                                                                                           | P1       |
+
+**Quality of life**
+
+| ID    | Requirement                                                                                                                            | Priority |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| QL-01 | Paste an image (`Ctrl+V`) → image block stored as a BLOB in SQLite (`images` table), resizable with the mouse, exported with the page. | P1       |
+| QL-02 | To-do checklist block (`/todo` or `[] `), toggled with the mouse or `Ctrl+Enter`.                                                      | P1       |
+| QL-03 | Zoom presets: 100%, page width, `Ctrl+0` reset; zoom remembered per page.                                                              | P2       |
+| QL-04 | First-run empty state teaching the 8 key shortcuts in one quiet panel, dismissible forever.                                            | P2       |
+| QL-05 | ≤ 120 ms transitions for pane collapse and mode switches only.                                                                         | P2       |
+| QL-06 | A brief "Saved" indicator in the status area after saving, never a popup.                                                              | P2       |
 ## 9. Non-functional requirements
 
 | ID    | Requirement                          | Target                                                                            |
@@ -250,15 +308,16 @@ Priority: **P0** = needed for the MVP (through Phase 4) · **P1** = Phases 5–6
 
 ## 10. Build phases and gates
 
-| Phase                             | Scope                                                                                                                           | Gate (must pass before the next phase)                                                                                                                              |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P0 · Pen and GPU spike            | Tauri shell, pen event test page, WebGPU live ink, NVIDIA GPU forced, fixture recorder, synthetic fixture generator, IN-01 test | HS64 reads as `pen`, touchpad as `mouse`; upper button detected (or `F13` fallback); ink on the next frame; adapter shows NVIDIA; fixture recorder saves valid JSON |
-| P1 · Database and shell           | SQLite schema + migrations, sidebar tree, register page, trash, backups                                                         | Force-quit mid-edit loses nothing; backup file created; 1,000 pages load instantly                                                                                  |
-| P2 · Typed editor                 | Tiptap blocks, four size levels, code blocks, callouts, toggle, divider, keymap, palette, cheat sheet, templates                | Full Quick Sort page made from a template with the keyboard only; pasted code highlighted correctly                                                                 |
-| P3 · Ink engine and writing strip | ink-core pipeline, calibration, ink words, scratch-out, eraser, lasso, colours, join/split                                      | Synthetic fixtures (and real ones once recorded) normalize to the same x-height within ±10%; identical stroke width at every size; commit ≤ 30 ms                   |
-| P4 · Free-draw mode               | Sketch regions, anchoring over blocks, shape assist, copy/paste strokes                                                         | Complete Quick Sort page including the dry run, made with no other app. **Switch from OneNote here.**                                                               |
-| P5 · Find everything              | Recognition, FTS search, quick switcher, TOC, links, backlinks, history                                                         | Searching a word only ever handwritten finds its page                                                                                                               |
-| P6 · Polish and export            | Export, settings, key rebinding, trash/history screens, perf tuning                                                             | DSA notebook exports and opens correctly in Obsidian and as PDF                                                                                                     |
+| Phase                             | Scope                                                                                                                                                                     | Gate (must pass before the next phase)                                                                                                                              |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0 · Pen and GPU spike            | Tauri shell, pen event test page, WebGPU live ink, NVIDIA GPU forced, fixture recorder, synthetic fixture generator, IN-01 test                                           | HS64 reads as `pen`, touchpad as `mouse`; upper button detected (or `F13` fallback); ink on the next frame; adapter shows NVIDIA; fixture recorder saves valid JSON |
+| P1 · Database and shell           | SQLite schema + migrations, sidebar tree, register page, trash, backups                                                                                                   | Force-quit mid-edit loses nothing; backup file created; 1,000 pages load instantly                                                                                  |
+| P2 · Typed editor                 | Tiptap blocks, four size levels, code blocks, callouts, toggle, divider, keymap, palette, cheat sheet, templates                                                          | Full Quick Sort page made from a template with the keyboard only; pasted code highlighted correctly                                                                 |
+| P3 · Ink engine and writing strip | ink-core pipeline, calibration, ink words, scratch-out, eraser, lasso, colours, join/split                                                                                | Synthetic fixtures (and real ones once recorded) normalize to the same x-height within ±10%; identical stroke width at every size; commit ≤ 30 ms                   |
+| P4 · Free-draw mode               | Sketch regions, anchoring over blocks, shape assist, copy/paste strokes                                                                                                   | Complete Quick Sort page including the dry run, made with no other app. **Switch from OneNote here.**                                                               |
+| P5 · Find everything              | Recognition, FTS search, quick switcher, TOC, links, backlinks, history                                                                                                   | Searching a word only ever handwritten finds its page                                                                                                               |
+| P6 · Polish and export            | Export, settings, key rebinding, trash/history screens, perf tuning                                                                                                       | DSA notebook exports and opens correctly in Obsidian and as PDF                                                                                                     |
+| P7 · OneNote-style UX             | Three panes, title bar, page header, rule styles, three pens, Write/Hand modes, slash menu, OneMore code box, fonts, normalization containment, images, to-dos, zoom, QoL | Quick Sort page looks like the OneNote reference; NZ-02 containment test passes; Hand mode clicks/pans with the pen                                                 |
 
 **Gate types.** Each gate has automated checks (tests, timings, lint) and human checks (real pen, feel, visuals). The build moves to the next phase once the automated checks pass. Human checks are queued in `PROGRESS.md` and done by the user; a phase is _Done_ only when both pass.
 

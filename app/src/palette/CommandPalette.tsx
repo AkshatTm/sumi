@@ -1,11 +1,13 @@
 import { Command } from 'cmdk';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   COMMAND_CATEGORIES,
   COMMAND_REGISTRY,
   type CommandContext,
+  type CommandDefinition,
   executeCommand,
 } from '../app/commands';
+import { commandKeywords, rankCommands } from './paletteFilter';
 
 export interface CommandPaletteProps {
   open: boolean;
@@ -38,14 +40,25 @@ function ensureCmdkJsdomShims(): void {
   }
 }
 
+const GROUP_CLASS =
+  'mb-1 last:mb-0 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:text-[var(--text-faint)]';
+
 export function CommandPalette({
   open,
   onClose,
   commandContext,
 }: CommandPaletteProps) {
+  const [search, setSearch] = useState('');
+
   if (open) {
     ensureCmdkJsdomShims();
   }
+
+  useEffect(() => {
+    if (open) {
+      setSearch('');
+    }
+  }, [open]);
 
   useEffect(() => {
     if (!open) {
@@ -68,6 +81,39 @@ export function CommandPalette({
     return null;
   }
 
+  const rankedCommands =
+    search.trim().length > 0 ? rankCommands(COMMAND_REGISTRY, search) : null;
+
+  const renderItem = (cmd: CommandDefinition) => {
+    const paletteEvalContext: CommandContext = {
+      ...commandContext,
+      overlayOpen: false,
+    };
+    const enabled = cmd.when ? cmd.when(paletteEvalContext) : true;
+    return (
+      <Command.Item
+        key={cmd.id}
+        data-testid={`palette-item-${cmd.id}`}
+        value={cmd.title}
+        keywords={commandKeywords(cmd)}
+        disabled={!enabled}
+        onSelect={() => {
+          onClose();
+          executeCommand(cmd.id, paletteEvalContext);
+        }}
+        className="px-2.5 py-1.5 rounded-[4px] flex items-center justify-between gap-3 text-[13px] text-[var(--text)] cursor-pointer aria-selected:bg-[var(--bg-selected)] aria-selected:text-[var(--text)] aria-disabled:opacity-40 aria-disabled:cursor-not-allowed"
+      >
+        <span className="truncate">{cmd.title}</span>
+        <kbd
+          style={{ fontFamily: 'var(--font-code)' }}
+          className="shrink-0 px-1.5 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[12px] text-[var(--text-muted)]"
+        >
+          {cmd.shortcut}
+        </kbd>
+      </Command.Item>
+    );
+  };
+
   return (
     <div
       data-testid="command-palette-backdrop"
@@ -88,9 +134,11 @@ export function CommandPalette({
         style={{ width: '560px', maxWidth: 'calc(100vw - 32px)' }}
         className="relative z-10 rounded-[8px] border border-[var(--line)] bg-[var(--bg-raised)] text-[var(--text)] overflow-hidden"
       >
-        <Command label="Command palette" loop>
+        <Command label="Command palette" loop shouldFilter={false}>
           <div className="border-b border-[var(--line)] px-3 py-2">
             <Command.Input
+              value={search}
+              onValueChange={setSearch}
               data-testid="command-palette-input"
               autoFocus
               placeholder="Type a command…"
@@ -106,57 +154,29 @@ export function CommandPalette({
               No matching commands.
             </Command.Empty>
 
-            {COMMAND_CATEGORIES.map((category) => {
-              const items = COMMAND_REGISTRY.filter(
-                (cmd) => cmd.category === category,
-              );
-              if (items.length === 0) {
-                return null;
-              }
-              return (
-                <Command.Group
-                  key={category}
-                  heading={category}
-                  className="mb-1 last:mb-0 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:text-[var(--text-faint)]"
-                >
-                  {items.map((cmd) => {
-                    const paletteEvalContext: CommandContext = {
-                      ...commandContext,
-                      overlayOpen: false,
-                    };
-                    const enabled = cmd.when
-                      ? cmd.when(paletteEvalContext)
-                      : true;
-                    return (
-                      <Command.Item
-                        key={cmd.id}
-                        data-testid={`palette-item-${cmd.id}`}
-                        value={`${cmd.title} ${cmd.id} ${cmd.category}`}
-                        keywords={[
-                          ...(cmd.keywords ?? []),
-                          cmd.shortcut,
-                          cmd.id,
-                        ]}
-                        disabled={!enabled}
-                        onSelect={() => {
-                          onClose();
-                          executeCommand(cmd.id, paletteEvalContext);
-                        }}
-                        className="px-2.5 py-1.5 rounded-[6px] flex items-center justify-between gap-3 text-[13px] text-[var(--text)] cursor-pointer aria-selected:bg-[var(--bg-page)] aria-selected:text-[var(--accent)] aria-disabled:opacity-40 aria-disabled:cursor-not-allowed"
-                      >
-                        <span className="truncate">{cmd.title}</span>
-                        <kbd
-                          style={{ fontFamily: 'var(--font-code)' }}
-                          className="shrink-0 px-1.5 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[11px] text-[var(--text-muted)]"
-                        >
-                          {cmd.shortcut}
-                        </kbd>
-                      </Command.Item>
-                    );
-                  })}
-                </Command.Group>
-              );
-            })}
+            {rankedCommands
+              ? rankedCommands.length > 0 && (
+                  <Command.Group>
+                    {rankedCommands.map(renderItem)}
+                  </Command.Group>
+                )
+              : COMMAND_CATEGORIES.map((category) => {
+                  const items = COMMAND_REGISTRY.filter(
+                    (cmd) => cmd.category === category,
+                  );
+                  if (items.length === 0) {
+                    return null;
+                  }
+                  return (
+                    <Command.Group
+                      key={category}
+                      heading={category}
+                      className={GROUP_CLASS}
+                    >
+                      {items.map(renderItem)}
+                    </Command.Group>
+                  );
+                })}
           </Command.List>
         </Command>
       </div>

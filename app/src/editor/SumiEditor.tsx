@@ -9,16 +9,22 @@ import { useEffect, useRef, useState } from 'react';
 import { ulid } from 'ulid';
 import type { HeadingRecord } from '../ipc/types';
 import { extractHeadings } from './extensions/BlockActions';
+import { CodePaste } from './extensions/CodePaste';
 import { FindHighlight } from './extensions/FindHighlight';
 import { PageLinkMark } from './extensions/PageLinkMark';
+import { registerSlashHandler, SlashMenu } from './extensions/SlashMenu';
 import { UniqueBlockId } from './extensions/UniqueBlockId';
 import { CalloutNode } from './nodes/CalloutNode';
 import { CodeBlockNode } from './nodes/CodeBlockNode';
 import { DividerNode } from './nodes/DividerNode';
+import { ImageBlockNode } from './nodes/ImageBlockNode';
 import { InkWordNode } from './nodes/InkWordNode';
+import { pickAndInsertImage } from './nodes/imageActions';
 import { SketchNode } from './nodes/SketchNode';
 import { SumiParagraph } from './nodes/SumiParagraph';
+import { TodoItemNode } from './nodes/TodoItemNode';
 import { ToggleNode } from './nodes/ToggleNode';
+import { insertTodo } from './nodes/todoActions';
 import './editor.css';
 
 export interface SumiEditorProps {
@@ -98,10 +104,14 @@ export function SumiEditor({
       ToggleNode,
       DividerNode,
       SketchNode,
+      ImageBlockNode,
+      TodoItemNode,
       InkWordNode,
       PageLinkMark,
       FindHighlight,
       UniqueBlockId,
+      SlashMenu,
+      CodePaste,
     ],
     content: initialContent,
     editorProps: {
@@ -117,6 +127,18 @@ export function SumiEditor({
       onDocChangeRef.current(nextJson, headings);
     },
   });
+
+  useEffect(() => {
+    const disposers = [
+      registerSlashHandler('todo', (target) => void insertTodo(target)),
+      registerSlashHandler('image', pickAndInsertImage),
+    ];
+    return () => {
+      for (const dispose of disposers) {
+        dispose();
+      }
+    };
+  }, []);
 
   useEffect(() => {
     onEditorReadyRef.current(editor);

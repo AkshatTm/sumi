@@ -13,8 +13,9 @@ export function CheatSheet({ open }: CheatSheetProps) {
     <div
       data-testid="cheat-sheet-overlay"
       role="dialog"
+      aria-modal="true"
       aria-label="Keyboard shortcut cheat sheet"
-      style={{ backgroundColor: 'rgba(14, 15, 17, 0.92)' }}
+      style={{ backgroundColor: 'rgba(17, 13, 24, 0.92)' }}
       className="fixed inset-0 z-[60] overflow-y-auto p-8 flex items-start justify-center"
     >
       <div className="w-full max-w-[960px] flex flex-col gap-6">

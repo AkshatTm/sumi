@@ -201,7 +201,7 @@ fn collect_callout_text(node: &Value, out: &mut String) {
     let node_type = obj.get("type").and_then(Value::as_str).unwrap_or("");
     match node_type {
         "codeBlock" | "inkWord" | "sketch" | "divider" => {}
-        "paragraph" | "sumiParagraph" | "heading" => {
+        "paragraph" | "sumiParagraph" | "heading" | "todoItem" => {
             let mut line = String::new();
             if let Some(children) = obj.get("content").and_then(Value::as_array) {
                 for child in children {
@@ -345,7 +345,7 @@ fn visit_doc_node(
                 }
             }
         }
-        "paragraph" | "sumiParagraph" | "heading" => {
+        "paragraph" | "sumiParagraph" | "heading" | "todoItem" => {
             if !in_callout {
                 let mut text = String::new();
                 if let Some(children) = obj.get("content").and_then(Value::as_array) {

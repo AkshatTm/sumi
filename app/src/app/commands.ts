@@ -16,12 +16,24 @@ import {
   detectCodeLanguage,
   parseVsCodeClipboardMode,
 } from '../editor/languageDetect';
+import { toggleTodo } from '../editor/nodes/todoActions';
+import { PEN_COMMANDS } from '../input/penCommands';
 import { getStripControl } from '../input/stripSurfaceBridge';
+import { navigateBack, navigateForward } from '../navigation/navigate';
+import {
+  applyPageWidthZoom,
+  duplicatePageAndOpen,
+  toggleStarForActivePage,
+  toggleStarredFilter,
+  usePageActionsStore,
+} from '../page/pageActions';
+import { type RuleStyle, useLayoutStore } from '../panes/layoutStore';
 import { getEffectiveShortcut } from '../settings/keymapStore';
 import { useEditorUiStore } from '../stores/editorUiStore';
 import { useInkStore } from '../stores/inkStore';
 import { useModeStore } from '../stores/modeStore';
 import { usePageStore } from '../stores/pageStore';
+import { useScreensStore } from '../stores/screensStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { useTreeStore } from '../stores/treeStore';
 import defaultKeymapJson from './keymap.default.json';
@@ -200,6 +212,31 @@ export async function pasteCodeIntoEditor(editor: Editor): Promise<boolean> {
   return insertCodeBlockWithText(editor, text, language);
 }
 
+function ruleStyleCommand(style: RuleStyle, title: string): CommandDefinition {
+  const id = `page.rule${style.charAt(0).toUpperCase()}${style.slice(1)}`;
+  return {
+    id,
+    title,
+    category: 'Page',
+    shortcut: shortcutFor(id),
+    keywords: ['rule', 'lines', 'ruled', 'paper', 'grid'],
+    when: () => usePageStore.getState().activePage !== null,
+    run: () => {
+      const pageId = usePageStore.getState().activePage?.id;
+      return pageId
+        ? useLayoutStore.getState().setPageRule(pageId, style)
+        : undefined;
+    },
+  };
+}
+
+const RULE_STYLE_COMMANDS: readonly CommandDefinition[] = [
+  ruleStyleCommand('wide', 'Rule Style: Wide'),
+  ruleStyleCommand('college', 'Rule Style: College'),
+  ruleStyleCommand('grid', 'Rule Style: Grid'),
+  ruleStyleCommand('none', 'Rule Style: None'),
+];
+
 const BASE_COMMANDS: readonly CommandDefinition[] = [
   {
     id: 'nav.newPage',
@@ -208,6 +245,24 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
     shortcut: shortcutFor('nav.newPage'),
     keywords: ['create', 'page'],
     run: (ctx) => ctx.createNewPage(),
+  },
+  {
+    id: 'nav.back',
+    title: 'Back',
+    category: 'Navigation',
+    shortcut: shortcutFor('nav.back'),
+    keywords: ['history', 'previous', 'page'],
+    when: (ctx) => !ctx.overlayOpen,
+    run: () => navigateBack(),
+  },
+  {
+    id: 'nav.forward',
+    title: 'Forward',
+    category: 'Navigation',
+    shortcut: shortcutFor('nav.forward'),
+    keywords: ['history', 'next', 'page'],
+    when: (ctx) => !ctx.overlayOpen,
+    run: () => navigateForward(),
   },
   {
     id: 'nav.nextPage',
@@ -278,6 +333,14 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
     run: (ctx) => ctx.openPageLinkModal(),
   },
   {
+    id: 'help.welcome',
+    title: 'Show Welcome Tour',
+    category: 'Navigation',
+    shortcut: shortcutFor('help.welcome'),
+    keywords: ['welcome', 'tour', 'onboarding', 'help', 'getting started'],
+    run: () => useScreensStore.getState().show('welcome'),
+  },
+  {
     id: 'settings.open',
     title: 'Settings',
     category: 'Navigation',
@@ -291,6 +354,14 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
     category: 'View',
     shortcut: shortcutFor('view.toggleSidebar'),
     run: () => useModeStore.getState().toggleSidebar(),
+  },
+  {
+    id: 'view.togglePageList',
+    title: 'Toggle Page List',
+    category: 'View',
+    shortcut: shortcutFor('view.togglePageList'),
+    keywords: ['pages', 'pane'],
+    run: () => useLayoutStore.getState().togglePageList(),
   },
   {
     id: 'view.fullPage',
@@ -320,6 +391,24 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
     category: 'View',
     shortcut: shortcutFor('view.zoomReset'),
     run: () => usePageStore.getState().zoomReset(),
+  },
+  {
+    id: 'view.zoom100',
+    title: 'Zoom 100%',
+    category: 'View',
+    shortcut: shortcutFor('view.zoom100'),
+    keywords: ['zoom', 'actual size'],
+    when: () => usePageStore.getState().activePage !== null,
+    run: () => usePageStore.getState().setZoom(1),
+  },
+  {
+    id: 'view.zoomPageWidth',
+    title: 'Zoom to Page Width',
+    category: 'View',
+    shortcut: shortcutFor('view.zoomPageWidth'),
+    keywords: ['zoom', 'fit', 'width'],
+    when: () => usePageStore.getState().activePage !== null,
+    run: () => applyPageWidthZoom(),
   },
   {
     id: 'view.perfOverlay',
@@ -411,29 +500,18 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
   },
   {
     id: 'ink.colorWhite',
-    title: 'Ink Color: White',
+    title: 'Pen',
     category: 'Ink',
     shortcut: shortcutFor('ink.colorWhite'),
-    keywords: ['color', 'white', 'pen'],
+    keywords: ['pen', 'color', 'white'],
     when: (ctx) => !ctx.overlayOpen,
     run: (ctx) => {
       setInkColor(ctx.editor, 0);
     },
   },
   {
-    id: 'ink.colorBlue',
-    title: 'Ink Color: Blue',
-    category: 'Ink',
-    shortcut: shortcutFor('ink.colorBlue'),
-    keywords: ['color', 'blue', 'pen'],
-    when: (ctx) => !ctx.overlayOpen,
-    run: (ctx) => {
-      setInkColor(ctx.editor, 1);
-    },
-  },
-  {
     id: 'ink.colorRed',
-    title: 'Ink Color: Red',
+    title: 'Red pen',
     category: 'Ink',
     shortcut: shortcutFor('ink.colorRed'),
     keywords: ['color', 'red', 'mistake'],
@@ -444,7 +522,7 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
   },
   {
     id: 'ink.colorHighlight',
-    title: 'Ink Color: Highlighter',
+    title: 'Highlighter',
     category: 'Ink',
     shortcut: shortcutFor('ink.colorHighlight'),
     keywords: ['color', 'highlight', 'yellow'],
@@ -596,6 +674,19 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
     },
   },
   {
+    id: 'block.todoToggle',
+    title: 'Toggle To-do',
+    category: 'Blocks',
+    shortcut: shortcutFor('block.todoToggle'),
+    keywords: ['checklist', 'checkbox', 'task', 'done'],
+    when: canEditBlocks,
+    run: (ctx) => {
+      if (ctx.editor) {
+        toggleTodo(ctx.editor);
+      }
+    },
+  },
+  {
     id: 'block.moveUp',
     title: 'Move Block Up',
     category: 'Blocks',
@@ -631,6 +722,7 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
       }
     },
   },
+  ...RULE_STYLE_COMMANDS,
   {
     id: 'page.newFromTemplate',
     title: 'New Page from Template',
@@ -638,6 +730,54 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
     shortcut: shortcutFor('page.newFromTemplate'),
     keywords: ['template', 'algorithm', 'rust', 'system design'],
     run: (ctx) => ctx.openTemplatePicker(),
+  },
+  {
+    id: 'page.duplicate',
+    title: 'Duplicate Page',
+    category: 'Page',
+    shortcut: shortcutFor('page.duplicate'),
+    keywords: ['copy', 'clone'],
+    when: (ctx) =>
+      !ctx.overlayOpen && usePageStore.getState().activePage !== null,
+    run: async () => {
+      const pageId = usePageStore.getState().activePage?.id;
+      if (pageId !== undefined) {
+        await duplicatePageAndOpen(pageId);
+      }
+    },
+  },
+  {
+    id: 'page.move',
+    title: 'Move Page to Section',
+    category: 'Page',
+    shortcut: shortcutFor('page.move'),
+    keywords: ['section', 'relocate'],
+    when: (ctx) =>
+      !ctx.overlayOpen && usePageStore.getState().activePage !== null,
+    run: () => {
+      const pageId = usePageStore.getState().activePage?.id;
+      if (pageId !== undefined) {
+        usePageActionsStore.getState().openMovePicker(pageId);
+      }
+    },
+  },
+  {
+    id: 'page.star',
+    title: 'Star or Unstar Page',
+    category: 'Page',
+    shortcut: shortcutFor('page.star'),
+    keywords: ['favorite', 'revise later', 'bookmark'],
+    when: (ctx) =>
+      !ctx.overlayOpen && usePageStore.getState().activePage !== null,
+    run: () => toggleStarForActivePage(),
+  },
+  {
+    id: 'page.starredFilter',
+    title: 'Show Starred Pages Only',
+    category: 'Page',
+    shortcut: shortcutFor('page.starredFilter'),
+    keywords: ['favorite', 'revise later', 'filter'],
+    run: () => toggleStarredFilter(),
   },
   {
     id: 'page.checkpoint',
@@ -655,6 +795,14 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
     keywords: ['versions', 'history', 'restore', 'checkpoint'],
     when: () => usePageStore.getState().activePage !== null,
     run: (ctx) => ctx.openHistoryModal(),
+  },
+  {
+    id: 'notebook.settings',
+    title: 'Notebook Settings: Fonts',
+    category: 'Page',
+    shortcut: shortcutFor('notebook.settings'),
+    keywords: ['font', 'typeface', 'notebook', 'code font'],
+    run: () => useScreensStore.getState().show('notebookSettings'),
   },
   {
     id: 'page.trash',
@@ -700,8 +848,10 @@ function withLiveShortcut(command: CommandDefinition): CommandDefinition {
   });
 }
 
-export const COMMAND_REGISTRY: readonly CommandDefinition[] =
-  BASE_COMMANDS.map(withLiveShortcut);
+export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
+  ...BASE_COMMANDS,
+  ...PEN_COMMANDS,
+].map(withLiveShortcut);
 
 const COMMAND_MAP = new Map<string, CommandDefinition>(
   COMMAND_REGISTRY.map((command) => [command.id, command]),

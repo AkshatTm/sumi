@@ -1,49 +1,70 @@
 @import "tailwindcss";
 
 :root {
-  --bg-app: #0e0f11;
-  --bg-page: #141518;
-  --bg-raised: #1b1d21;
-  --bg-code: #101114;
-  --line: #25282d;
-  --rule: #1e2126;
-  --margin: #3a2326;
+  --bg-titlebar: rgba(17, 13, 24, 0.85);
+  --bg-pane1: rgba(17, 13, 24, 0.85);
+  --bg-pane2: #2b2b2b;
+  --bg-app: #1c1c1c;
+  --bg-page: #212121;
+  --bg-raised: #2b2b2b;
+  --bg-hover: #2f2f2f;
+  --bg-selected: #3a3a3a;
+  --bg-code: #1e1e1e;
+  --bg-code-head: #3b3a39;
+  --line: #333333;
+  --rule: #22344a;
+  --margin: #8b1e24;
   --text: #e6e6e3;
-  --text-muted: #8b8f96;
-  --text-faint: #5a5e66;
-  --accent: #6ea8fe;
+  --text-muted: #b3b3b3;
+  --text-faint: #999999;
+  --accent: #b48ef2;
+  --saved: #7fbf8e;
+  --ink-pen: #e6e6e3;
   --ink-white: #e6e6e3;
   --ink-blue: #6ea8fe;
   --ink-red: #f2777a;
-  --ink-highlight: rgba(245, 215, 110, 0.28);
+  --ink-highlight: rgba(245, 215, 110, 0.3);
+  --mode-write: #e6e6e3;
+  --mode-hand: #6ea8fe;
   --mode-draw: #f2b35b;
   --mode-erase: #f2777a;
-  --selection: rgba(110, 168, 254, 0.22);
+  --selection: rgba(180, 142, 242, 0.22);
   --callout-key: #6ea8fe;
   --callout-complexity: #b48ef2;
   --callout-edge: #f2b35b;
   --callout-mistake: #f2777a;
-  --callout-note: #8b8f96;
-  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --callout-note: #b3b3b3;
+  --font-ui:
+    "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui,
+    sans-serif;
   --font-code: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
   --rule-spacing: 28px;
+  --bg-pane1-solid: #110d18;
+  --bg-row-selected-pane1: #2a2a2a;
+  --radius-control: 4px;
+  --radius-surface: 6px;
+  --radius-dialog: 8px;
+  --scrollbar-thumb: #4a4a4a;
+  --scrollbar-thumb-hover: #5f5f5f;
 }
 
 @theme {
-  --color-bg-app: #0e0f11;
-  --color-bg-page: #141518;
-  --color-bg-raised: #1b1d21;
-  --color-bg-code: #101114;
-  --color-line: #25282d;
-  --color-rule: #1e2126;
-  --color-margin: #3a2326;
+  --color-bg-app: #1c1c1c;
+  --color-bg-page: #212121;
+  --color-bg-raised: #2b2b2b;
+  --color-bg-code: #1e1e1e;
+  --color-line: #333333;
+  --color-rule: #22344a;
+  --color-margin: #8b1e24;
   --color-ink-text: #e6e6e3;
-  --color-text-muted: #8b8f96;
-  --color-text-faint: #5a5e66;
-  --color-accent: #6ea8fe;
+  --color-text-muted: #b3b3b3;
+  --color-text-faint: #999999;
+  --color-accent: #b48ef2;
   --color-mode-draw: #f2b35b;
   --color-mode-erase: #f2777a;
-  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-sans:
+    "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui,
+    sans-serif;
   --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
 }
 
@@ -85,4 +106,72 @@ body,
 .user-select-none {
   user-select: none;
   -webkit-user-select: none;
+}
+
+html[data-tauri],
+html[data-tauri] body,
+html[data-tauri] #root {
+  background-color: transparent;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 6px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+button {
+  font-family: inherit;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+
+::selection {
+  background-color: var(--selection);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}
+
+nav button:focus-visible,
+[role="menuitem"]:focus-visible,
+[role="option"]:focus-visible,
+[role="toolbar"] button:focus-visible {
+  outline-offset: -2px;
 }

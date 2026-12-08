@@ -227,7 +227,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
             className="flex-1 min-w-0 bg-transparent border-0 p-0 text-[14px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none"
           />
           {loading && (
-            <span className="shrink-0 text-[11px] text-[var(--text-faint)]">
+            <span className="shrink-0 text-[12px] text-[var(--text-faint)]">
               Searching…
             </span>
           )}
@@ -241,7 +241,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
             type="button"
             data-testid="search-filter-all"
             onClick={() => setCalloutKind(null)}
-            className="px-2 py-0.5 rounded-[6px] text-[12px] cursor-pointer"
+            className="px-2 py-0.5 rounded-[4px] text-[12px] cursor-pointer"
             style={{
               backgroundColor:
                 calloutKind === null ? 'var(--bg-page)' : 'transparent',
@@ -267,7 +267,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                     prev === opt.kind ? null : opt.kind,
                   )
                 }
-                className="px-2 py-0.5 rounded-[6px] text-[12px] cursor-pointer"
+                className="px-2 py-0.5 rounded-[4px] text-[12px] cursor-pointer"
                 style={{
                   backgroundColor: active ? 'var(--bg-page)' : 'transparent',
                   border: active
@@ -312,7 +312,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                       ? 'var(--bg-page)'
                       : 'transparent',
                   }}
-                  className="w-full px-2.5 py-2 rounded-[6px] border-0 flex flex-col gap-1 text-left cursor-pointer"
+                  className="w-full px-2.5 py-2 rounded-[4px] border-0 flex flex-col gap-1 text-left cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2 w-full">
                     <span
@@ -325,13 +325,13 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                       {hit.title || 'Untitled'}
                     </span>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-[11px] text-[var(--text-faint)]">
+                      <span className="text-[12px] text-[var(--text-faint)]">
                         {hit.notebookName} · {hit.sectionName}
                       </span>
                       <span
                         data-testid={`search-hit-badge-${hit.matchedField}`}
                         style={{ fontFamily: 'var(--font-code)' }}
-                        className="px-1.5 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[11px] text-[var(--accent)]"
+                        className="px-1.5 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[12px] text-[var(--accent)]"
                       >
                         {MATCH_FIELD_LABELS[hit.matchedField]}
                       </span>
@@ -348,7 +348,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
           )}
         </div>
 
-        <footer className="px-3 py-1.5 border-t border-[var(--line)] bg-[var(--bg-page)] flex items-center justify-between gap-3 text-[11px] text-[var(--text-muted)]">
+        <footer className="px-3 py-1.5 border-t border-[var(--line)] bg-[var(--bg-page)] flex items-center justify-between gap-3 text-[12px] text-[var(--text-muted)]">
           <span data-testid="search-recognition-status" className="truncate">
             {recognitionStatus === null
               ? 'Handwriting: checking…'
@@ -361,7 +361,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
             data-testid="search-reindex-btn"
             disabled={reindexing}
             onClick={() => void handleReindex()}
-            className="shrink-0 px-2 py-0.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50 cursor-pointer"
+            className="shrink-0 px-2 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50 cursor-pointer"
           >
             {reindexing ? 'Indexing…' : 'Re-index'}
           </button>

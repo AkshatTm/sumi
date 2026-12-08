@@ -59,7 +59,7 @@ describe('RegisterPage and Phase 1 shell', () => {
     ) as HTMLInputElement;
     expect(titleInput.value).toBe('Quick Sort');
     expect(screen.getByTestId('page-date').textContent).toMatch(
-      /^\d{2} [A-Z][a-z]{2} \d{4}$/,
+      /^[A-Z][a-z]+, [A-Z][a-z]+ \d{1,2}, \d{4} {6}\d{1,2}:\d{2} [AP]M$/,
     );
 
     const spacingSelect = screen.getByTestId(
@@ -197,7 +197,9 @@ describe('RegisterPage and Phase 1 shell', () => {
         }),
       );
     });
-    expect(screen.queryByTestId('sidebar')).toBeNull();
+    expect(screen.getByTestId('sidebar').getAttribute('data-collapsed')).toBe(
+      'true',
+    );
 
     await act(async () => {
       window.dispatchEvent(
@@ -210,7 +212,9 @@ describe('RegisterPage and Phase 1 shell', () => {
         }),
       );
     });
-    expect(screen.getByTestId('sidebar')).toBeTruthy();
+    expect(screen.getByTestId('sidebar').getAttribute('data-collapsed')).toBe(
+      'false',
+    );
 
     await act(async () => {
       window.dispatchEvent(
@@ -221,7 +225,9 @@ describe('RegisterPage and Phase 1 shell', () => {
         }),
       );
     });
-    expect(screen.queryByTestId('sidebar')).toBeNull();
+    expect(screen.getByTestId('sidebar').getAttribute('data-collapsed')).toBe(
+      'true',
+    );
     expect(screen.getByTestId('register-page-sheet')).toBeTruthy();
 
     await act(async () => {
@@ -233,7 +239,9 @@ describe('RegisterPage and Phase 1 shell', () => {
         }),
       );
     });
-    expect(screen.getByTestId('sidebar')).toBeTruthy();
+    expect(screen.getByTestId('sidebar').getAttribute('data-collapsed')).toBe(
+      'false',
+    );
 
     act(() => {
       window.dispatchEvent(
@@ -315,6 +323,12 @@ describe('RegisterPage and Phase 1 shell', () => {
         'Checkpoint saved',
       );
     });
+    await waitFor(
+      () => {
+        expect(screen.queryByTestId('checkpoint-banner')).toBeNull();
+      },
+      { timeout: 4000 },
+    );
 
     const persisted = await getPage(secondId);
     const parsedDoc = JSON.parse(persisted.docJson) as {

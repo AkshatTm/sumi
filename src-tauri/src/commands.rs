@@ -377,3 +377,86 @@ pub async fn delete_template(state: State<'_, AppState>, id: String) -> Result<(
     let app_state = state.inner().clone();
     run_blocking(move || app_state.with_db(|db| db.delete_template(id))).await
 }
+
+#[tauri::command]
+pub async fn get_notebook_fonts(
+    state: State<'_, AppState>,
+    notebook_id: String,
+) -> Result<crate::db::fonts::NotebookFonts, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || app_state.with_db(|db| db.get_notebook_fonts(notebook_id))).await
+}
+
+#[tauri::command]
+pub async fn set_notebook_fonts(
+    state: State<'_, AppState>,
+    notebook_id: String,
+    font_family: String,
+    code_font: String,
+) -> Result<crate::db::fonts::NotebookFonts, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || {
+        app_state.with_db(|db| db.set_notebook_fonts(notebook_id, font_family, code_font))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn save_image(
+    state: State<'_, AppState>,
+    page_id: String,
+    mime: String,
+    width: i64,
+    height: i64,
+    data_base64: String,
+) -> Result<String, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || {
+        let data = crate::db::images::base64_decode(&data_base64)?;
+        app_state.with_db(|db| db.save_image(page_id, mime, width, height, data))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn get_image(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<crate::db::images::ImagePayload, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || app_state.with_db(|db| db.get_image(id))).await
+}
+
+#[tauri::command]
+pub async fn duplicate_page(state: State<'_, AppState>, id: String) -> Result<String, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || app_state.with_db(|db| db.duplicate_page(id))).await
+}
+
+#[tauri::command]
+pub async fn list_page_meta(
+    state: State<'_, AppState>,
+) -> Result<Vec<crate::db::pages_extra::PageMeta>, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || app_state.with_db(|db| db.list_page_meta())).await
+}
+
+#[tauri::command]
+pub async fn set_page_starred(
+    state: State<'_, AppState>,
+    id: String,
+    starred: bool,
+) -> Result<(), String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || app_state.with_db(|db| db.set_page_starred(id, starred))).await
+}
+
+#[tauri::command]
+pub async fn set_page_zoom(
+    state: State<'_, AppState>,
+    id: String,
+    zoom: f64,
+) -> Result<(), String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || app_state.with_db(|db| db.set_page_zoom(id, zoom))).await
+}

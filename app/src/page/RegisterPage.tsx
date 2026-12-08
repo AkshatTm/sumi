@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FindOnPageBar } from '../components/FindOnPageBar';
+import { PenBar } from '../components/PenBar';
 import { scrollElementIntoViewSafe } from '../components/pageCatalog';
 import { FreeDrawOverlay } from '../draw/FreeDrawOverlay';
 import { ParagraphAnchoredOverlays } from '../draw/ParagraphAnchoredOverlays';
@@ -20,6 +21,11 @@ import {
 } from '../input/stripSurfaceBridge';
 import { listBacklinks } from '../ipc/client';
 import type { BacklinkSummary } from '../ipc/types';
+import {
+  type RuleStyle,
+  ruleSpacingForStyle,
+  useLayoutStore,
+} from '../panes/layoutStore';
 import { useEditorUiStore } from '../stores/editorUiStore';
 import { type EffectivePenMode, useModeStore } from '../stores/modeStore';
 import { usePageStore } from '../stores/pageStore';
@@ -27,22 +33,24 @@ import { useSettingsStore } from '../stores/settingsStore';
 import { useTreeStore } from '../stores/treeStore';
 import { pointInPolygon } from '../strip/inkEngine';
 import { WritingStrip } from '../strip/WritingStrip';
+import { EmptyStatePanel } from './EmptyStatePanel';
+import { PageHeader } from './PageHeader';
+import { SavedIndicator } from './SavedIndicator';
 
 const RULE_SPACING_OPTIONS = [24, 28, 32, 36] as const;
 
-function formatPageDate(timestamp: number): string {
-  const ms =
-    timestamp > 0 && timestamp < 10_000_000_000 ? timestamp * 1000 : timestamp;
-  const date = new Date(ms);
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-  return new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(date);
-}
+const HORIZONTAL_RULES =
+  'repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--rule-spacing) - 1px), var(--rule) calc(var(--rule-spacing) - 1px), var(--rule) var(--rule-spacing))';
+
+const VERTICAL_RULES =
+  'repeating-linear-gradient(to right, transparent 0, transparent calc(var(--rule-spacing) - 1px), var(--rule) calc(var(--rule-spacing) - 1px), var(--rule) var(--rule-spacing))';
+
+const RULE_BACKGROUNDS: Record<RuleStyle, string> = {
+  wide: HORIZONTAL_RULES,
+  college: HORIZONTAL_RULES,
+  grid: `${HORIZONTAL_RULES}, ${VERTICAL_RULES}`,
+  none: 'none',
+};
 
 function segmentsIntersect(
   ax: number,
@@ -196,6 +204,9 @@ function getPageHoverColor(mode: EffectivePenMode): string {
   }
 }
 
+const CHECKPOINT_NOTICE_MS = 2500;
+const PAGE_SHEET_WIDTH_PX = 760;
+
 export function RegisterPage() {
   const activePage = usePageStore((state) => state.activePage);
   const saveStatus = usePageStore((state) => state.saveStatus);
@@ -203,12 +214,21 @@ export function RegisterPage() {
   const zoom = usePageStore((state) => state.zoom);
   const dbStatus = usePageStore((state) => state.dbStatus);
   const checkpointNotice = usePageStore((state) => state.checkpointNotice);
-  const updateTitle = usePageStore((state) => state.updateTitle);
   const updateDocJson = usePageStore((state) => state.updateDocJson);
   const dismissCheckpointNotice = usePageStore(
     (state) => state.dismissCheckpointNotice,
   );
   const clearSaveError = usePageStore((state) => state.clearSaveError);
+  useEffect(() => {
+    if (checkpointNotice === null) {
+      return;
+    }
+    const timer = window.setTimeout(
+      dismissCheckpointNotice,
+      CHECKPOINT_NOTICE_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [checkpointNotice, dismissCheckpointNotice]);
   const zoomReset = usePageStore((state) => state.zoomReset);
   const restoreBackup = usePageStore((state) => state.restoreBackup);
 
@@ -272,15 +292,17 @@ export function RegisterPage() {
     );
   }, [activePage, notebooks]);
 
-  const ruleSpacing = activeNotebook?.ruleSpacing ?? 28;
+  const ruleStyle = useLayoutStore((state) =>
+    activePage ? (state.pageRules[activePage.id] ?? 'wide') : 'wide',
+  );
+  const ruleSpacing = ruleSpacingForStyle(
+    ruleStyle,
+    activeNotebook?.ruleSpacing ?? 28,
+  );
   const ruleSpacingRef = useRef(ruleSpacing);
   ruleSpacingRef.current = ruleSpacing;
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
-  const formattedDate = useMemo(
-    () => (activePage ? formatPageDate(activePage.createdAt) : ''),
-    [activePage],
-  );
 
   useEffect(() => {
     registerSketchContextProviders(
@@ -526,7 +548,7 @@ export function RegisterPage() {
   return (
     <div
       data-mode={mode}
-      className="relative flex flex-col h-full min-h-0 bg-[var(--bg-app)]"
+      className="relative flex flex-col h-full min-h-0 bg-[var(--bg-page)]"
     >
       {(hasIntegrityWarning ||
         (saveStatus === 'error' && saveError !== null) ||
@@ -655,6 +677,88 @@ export function RegisterPage() {
         </div>
       )}
 
+      <div
+        data-testid="page-toolbar"
+        className="h-[40px] shrink-0 px-4 flex items-center justify-end gap-3 text-[12px] text-[var(--text-muted)]"
+      >
+        {activePage !== null && activeNotebook !== null && (
+          <label className="flex items-center gap-1.5">
+            <span className="text-[var(--text-faint)]">Rule</span>
+            <select
+              data-testid="rule-spacing-select"
+              aria-label="Notebook rule spacing"
+              value={activeNotebook.ruleSpacing}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                if (Number.isFinite(next)) {
+                  void setNotebookRuleSpacing(activeNotebook.id, next);
+                }
+              }}
+              className="px-1.5 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text-muted)]"
+            >
+              {RULE_SPACING_OPTIONS.map((spacing) => (
+                <option key={spacing} value={spacing}>
+                  {spacing} px
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <SavedIndicator />
+        {activePage !== null && (
+          <button
+            type="button"
+            data-testid="zoom-indicator"
+            onClick={zoomReset}
+            title="Reset zoom (Ctrl+0)"
+            style={{ fontFamily: 'var(--font-code)' }}
+            className="px-1.5 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text)]"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+        )}
+        <PenBar />
+        <button
+          type="button"
+          aria-label="Search"
+          data-testid="toolbar-search-btn"
+          onClick={() => useEditorUiStore.getState().setSearchModalOpen(true)}
+          className="w-[28px] h-[28px] flex items-center justify-center rounded-[4px] bg-transparent border-0 text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
+        >
+          <svg
+            aria-hidden="true"
+            width="14"
+            height="14"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+          >
+            <circle cx="6.5" cy="6.5" r="4.5" />
+            <path d="M10 10l4 4" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          aria-label="Full page"
+          data-testid="toolbar-fullpage-btn"
+          onClick={() => useModeStore.getState().toggleFullPage()}
+          className="w-[28px] h-[28px] flex items-center justify-center rounded-[4px] bg-transparent border-0 text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
+        >
+          <svg
+            aria-hidden="true"
+            width="14"
+            height="14"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+          >
+            <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
+          </svg>
+        </button>
+      </div>
+
       <div className="relative flex-1 min-h-0 flex flex-col">
         {activePage !== null && <FindOnPageBar />}
         <div
@@ -693,103 +797,43 @@ export function RegisterPage() {
           />
 
           {activePage === null ? (
-            <div
-              data-testid="empty-page-state"
-              className="mt-24 text-[14px] text-[var(--text-muted)] text-center"
-            >
-              Press Ctrl+N for a new page, or Ctrl+Shift+N for a template.
+            <div className="mt-24 flex flex-col items-center">
+              <div
+                data-testid="empty-page-state"
+                className="text-[14px] text-[var(--text-muted)] text-center"
+              >
+                Press Ctrl+N for a new page, or Ctrl+Shift+N for a template.
+              </div>
+              <EmptyStatePanel />
             </div>
           ) : (
             <article
               data-testid="register-page-sheet"
               data-zoom={zoom.toFixed(2)}
               data-rule-spacing={String(ruleSpacing)}
+              data-rule-style={ruleStyle}
               style={
                 {
-                  width: '760px',
+                  width: `${PAGE_SHEET_WIDTH_PX}px`,
                   transform: zoom === 1 ? undefined : `scale(${zoom})`,
                   transformOrigin: 'top center',
                   '--rule-spacing': `${ruleSpacing}px`,
                 } as React.CSSProperties
               }
-              className="relative shrink-0 bg-[var(--bg-page)] border border-[var(--line)] pl-[56px] pr-[32px] pt-6 pb-10"
+              className="relative shrink-0 bg-[var(--bg-page)] pl-[84px] pr-[32px] pt-6 pb-10"
             >
               <div
                 data-testid="register-margin-line"
                 aria-hidden="true"
-                className="pointer-events-none absolute top-0 bottom-0 left-[40px] w-px bg-[var(--margin)]"
+                className="pointer-events-none absolute top-0 bottom-0 left-[60px] w-px bg-[var(--margin)]"
               />
 
-              <header className="border-b border-[var(--line)] pb-3 flex items-baseline justify-between gap-4">
-                <input
-                  type="text"
-                  data-testid="page-title-input"
-                  aria-label="Page title"
-                  value={activePage.title}
-                  onChange={(event) => updateTitle(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      event.currentTarget.blur();
-                      useEditorUiStore
-                        .getState()
-                        .activeEditor?.commands.focus('start');
-                    }
-                  }}
-                  placeholder="Untitled"
-                  className="flex-1 min-w-0 bg-transparent border-0 p-0 text-[30px] leading-[1.2] font-semibold text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none"
-                />
-
-                <div className="flex items-center gap-3 shrink-0 text-[12px] text-[var(--text-muted)]">
-                  <span data-testid="page-date">{formattedDate}</span>
-
-                  {activeNotebook !== null && (
-                    <label className="flex items-center gap-1.5">
-                      <span className="text-[var(--text-faint)]">Rule</span>
-                      <select
-                        data-testid="rule-spacing-select"
-                        aria-label="Notebook rule spacing"
-                        value={ruleSpacing}
-                        onChange={(event) => {
-                          const next = Number(event.target.value);
-                          if (Number.isFinite(next)) {
-                            void setNotebookRuleSpacing(
-                              activeNotebook.id,
-                              next,
-                            );
-                          }
-                        }}
-                        className="px-1.5 py-0.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text-muted)]"
-                      >
-                        {RULE_SPACING_OPTIONS.map((spacing) => (
-                          <option key={spacing} value={spacing}>
-                            {spacing} px
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-
-                  <button
-                    type="button"
-                    data-testid="zoom-indicator"
-                    onClick={zoomReset}
-                    title="Reset zoom (Ctrl+0)"
-                    style={{ fontFamily: 'var(--font-code)' }}
-                    className="px-1.5 py-0.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text)]"
-                  >
-                    {Math.round(zoom * 100)}%
-                  </button>
-                </div>
-              </header>
+              <PageHeader />
 
               <div
                 ref={bodyRef}
                 data-testid="register-ruled-body"
-                style={{
-                  backgroundImage:
-                    'repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--rule-spacing) - 1px), var(--rule) calc(var(--rule-spacing) - 1px), var(--rule) var(--rule-spacing))',
-                }}
+                style={{ backgroundImage: RULE_BACKGROUNDS[ruleStyle] }}
                 className="relative w-full"
               >
                 <SumiEditor
@@ -805,6 +849,8 @@ export function RegisterPage() {
                   bodyRef={bodyRef}
                 />
               </div>
+
+              <EmptyStatePanel />
 
               <section
                 data-testid="page-backlinks-footer"

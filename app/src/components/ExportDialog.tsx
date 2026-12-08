@@ -21,7 +21,7 @@ function errorMessage(error: unknown): string {
 }
 
 const choiceClass = (selected: boolean) =>
-  `px-3 py-1 rounded-[6px] border text-[12px] cursor-pointer disabled:opacity-40 disabled:cursor-default ${
+  `px-3 py-1 rounded-[4px] border text-[12px] cursor-pointer disabled:opacity-40 disabled:cursor-default ${
     selected
       ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--bg-page)]'
       : 'border-[var(--line)] text-[var(--text-muted)] bg-[var(--bg-raised)]'
@@ -226,13 +226,13 @@ export function ExportDialog({
                 }
               }}
               placeholder="C:\Users\you\Documents"
-              className="flex-1 min-w-0 px-2.5 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)]"
+              className="flex-1 min-w-0 px-2.5 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)]"
             />
             <button
               type="button"
               data-testid="export-browse-btn"
               onClick={() => void handleBrowse()}
-              className="shrink-0 px-3 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] cursor-pointer"
+              className="shrink-0 px-3 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] cursor-pointer"
             >
               Browse
             </button>
@@ -264,7 +264,7 @@ export function ExportDialog({
             type="button"
             data-testid="export-close-btn"
             onClick={onClose}
-            className="px-3 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] cursor-pointer"
+            className="px-3 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] cursor-pointer"
           >
             Close
           </button>
@@ -273,7 +273,7 @@ export function ExportDialog({
             data-testid="export-run-btn"
             disabled={busy || destDir.trim().length === 0 || !targetAvailable}
             onClick={() => void handleExport()}
-            className="px-3 py-1 rounded-[6px] border border-[var(--accent)] bg-[var(--bg-page)] text-[12px] text-[var(--accent)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer"
+            className="px-3 py-1 rounded-[4px] border border-[var(--accent)] bg-[var(--bg-page)] text-[12px] text-[var(--accent)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer"
           >
             {busy ? 'Exporting…' : 'Export'}
           </button>

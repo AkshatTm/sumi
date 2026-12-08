@@ -50,9 +50,136 @@
   position: relative;
   margin: calc(var(--rule-spacing) * 0.25) 0;
   background-color: var(--bg-code);
+  border: 1px solid #5a5a5a;
+  border-radius: 2px;
+  overflow: hidden;
+  font-family: var(--font-code);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.sumi-codeblock-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  background-color: var(--bg-code-head);
+  border-bottom: 1px solid #5a5a5a;
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+.sumi-codeblock-spacer {
+  flex: 1;
+}
+
+.sumi-codeblock-lang,
+.sumi-codeblock-action {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sumi-codeblock-lang {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.sumi-codeblock-lang:hover,
+.sumi-codeblock-action:hover {
+  color: var(--text);
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+.sumi-codeblock-lang:focus-visible,
+.sumi-codeblock-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.sumi-codeblock-lang option {
+  background-color: var(--bg-raised);
+  color: var(--text);
+}
+
+.sumi-codeblock-body {
+  overflow: hidden;
+}
+
+.sumi-codeblock .cm-editor,
+.sumi-codeblock .cm-scroller {
+  font-family: var(--font-code);
+}
+
+.sumi-codeblock .cm-content,
+.sumi-codeblock .cm-line {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.sumi-slash-menu {
+  position: fixed;
+  z-index: 60;
+  width: 280px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 4px;
+  background-color: var(--bg-raised);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  overflow: visible;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.sumi-slash-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.sumi-slash-row[aria-selected="true"],
+.sumi-slash-row:hover {
+  background-color: var(--selection);
+}
+
+.sumi-slash-icon {
+  width: 22px;
+  text-align: center;
+  color: var(--text-muted);
+  font-family: var(--font-code);
+  font-size: 11px;
+}
+
+.sumi-slash-name {
+  flex: 1;
+}
+
+.sumi-slash-alias {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.sumi-paste-chip {
+  position: fixed;
+  z-index: 60;
+  padding: 4px 10px;
+  background-color: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
 .sumi-codeblock-collapsed .cm-scroller {

@@ -324,7 +324,7 @@ describe('InkWordNode, word editing, eraser, lasso, calibration, and NF-03', () 
     expect(document.querySelectorAll('[data-ink-word-id]')).toHaveLength(2);
   });
 
-  it('IW-06, SZ-02, WS-07: Alt+1..4 recolors selected ink words and Ctrl+1..4 resizes geometry without scaling stroke width', async () => {
+  it('IW-06, SZ-02, WS-07: Alt+1..3 recolors selected ink words and Ctrl+1..4 resizes geometry without scaling stroke width', async () => {
     const editor = await mountApp();
 
     const bar = await makeWordPayload(
@@ -359,7 +359,7 @@ describe('InkWordNode, word editing, eraser, lasso, calibration, and NF-03', () 
     await act(async () => {
       window.dispatchEvent(
         new KeyboardEvent('keydown', {
-          key: '4',
+          key: '3',
           altKey: true,
           bubbles: true,
           cancelable: true,

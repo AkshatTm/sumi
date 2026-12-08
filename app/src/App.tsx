@@ -32,18 +32,31 @@ import {
   getStripControl,
   type StripSurfaceHandler,
 } from './input/stripSurfaceBridge';
-import { getRuntimeInfo } from './ipc/client';
+import { getRuntimeInfo, isTauriRuntime } from './ipc/client';
 import type { RuntimeInfo } from './ipc/types';
+import { navigateBack, navigateForward } from './navigation/navigate';
+import { useNavigationAvailability } from './navigation/useNavigationAvailability';
+import { useFirstRunWelcome, WelcomeTour } from './onboarding/WelcomeTour';
+import { useEmptyStateStore } from './page/emptyStateStore';
 import { RegisterPage } from './page/RegisterPage';
 import { CheatSheet } from './palette/CheatSheet';
 import { CommandPalette } from './palette/CommandPalette';
 import { TemplatePicker } from './palette/TemplatePicker';
+import { useLayoutStore } from './panes/layoutStore';
+import { NotebookPane } from './panes/NotebookPane';
+import { PageListPane } from './panes/PageListPane';
+import { TitleBar } from './panes/TitleBar';
+import { useSelectionSync } from './panes/useSelectionSync';
 import { PerfOverlay } from './perf/PerfOverlay';
 import { getRouterKeymap, loadKeymap } from './settings/keymapStore';
-import { Sidebar } from './sidebar/Sidebar';
+import {
+  NotebookSettings,
+  useNotebookFonts,
+} from './settings/NotebookSettings';
 import { useEditorUiStore } from './stores/editorUiStore';
 import { useInkStore } from './stores/inkStore';
 import { type DevTab, useModeStore } from './stores/modeStore';
+import { usePageMetaStore } from './stores/pageMetaStore';
 import { usePageStore } from './stores/pageStore';
 import { useScreensStore } from './stores/screensStore';
 import { useSettingsStore } from './stores/settingsStore';
@@ -74,6 +87,7 @@ export function App() {
   const workspaceView = useModeStore((state) => state.workspaceView);
   const fullPage = useModeStore((state) => state.fullPage);
   const sidebarOpen = useModeStore((state) => state.sidebarOpen);
+  const pageListOpen = useLayoutStore((state) => state.pageListOpen);
   const setActiveDevTab = useModeStore((state) => state.setActiveDevTab);
   const setWorkspaceView = useModeStore((state) => state.setWorkspaceView);
 
@@ -125,6 +139,17 @@ export function App() {
           notebook.sections.some((section) => section.id === activeSectionId),
         )?.id ?? null),
   );
+  useNotebookFonts(activeNotebookId);
+  const { canGoBack, canGoForward } = useNavigationAvailability();
+
+  useSelectionSync();
+  useFirstRunWelcome();
+
+  useEffect(() => {
+    if (isTauriRuntime()) {
+      document.documentElement.dataset.tauri = 'true';
+    }
+  }, []);
 
   const [runtimeInfo, setRuntimeInfo] = useState<RuntimeInfo>({
     appName: 'Sumi',
@@ -144,6 +169,9 @@ export function App() {
       try {
         await useSettingsStore.getState().loadSettings();
         await loadKeymap();
+        await useLayoutStore.getState().loadLayoutSettings();
+        await usePageMetaStore.getState().load();
+        await useEmptyStateStore.getState().load();
         await useTreeStore.getState().loadTree();
         await usePageStore.getState().loadTemplates();
         await usePageStore.getState().refreshDbStatus();
@@ -532,6 +560,7 @@ export function App() {
   ];
 
   const showSidebar = !fullPage && sidebarOpen;
+  const showPageList = !fullPage && pageListOpen;
 
   if (import.meta.env.DEV && workspaceView === 'p0-spike') {
     return (
@@ -541,7 +570,7 @@ export function App() {
             <div className="p-3 flex flex-col gap-4">
               <div className="px-2 py-1 border-b border-[var(--line)] flex items-baseline justify-between">
                 <span className="text-[14px] font-semibold tracking-tight text-[var(--text)]">
-                  Sumi 墨
+                  Sumi
                 </span>
                 <span className="text-[12px] text-[var(--text-muted)]">
                   P0 Spike
@@ -605,11 +634,18 @@ export function App() {
   }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-app)] text-[var(--text)]">
-      {showSidebar && <Sidebar />}
-      <main className="flex-1 min-w-0 h-full overflow-hidden flex flex-col">
-        <RegisterPage />
-      </main>
+    <div className="flex flex-col h-screen w-screen overflow-hidden text-[var(--text)]">
+      <TitleBar
+        onBack={canGoBack ? () => void navigateBack() : undefined}
+        onForward={canGoForward ? () => void navigateForward() : undefined}
+      />
+      <div className="flex flex-1 min-h-0">
+        <NotebookPane open={showSidebar} />
+        <PageListPane open={showPageList} />
+        <main className="flex-1 min-w-0 h-full overflow-hidden flex flex-col bg-[var(--bg-page)]">
+          <RegisterPage />
+        </main>
+      </div>
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
@@ -632,6 +668,11 @@ export function App() {
         open={historyModalOpen}
         onClose={() => setHistoryModalOpen(false)}
       />
+      <NotebookSettings
+        open={openScreen === 'notebookSettings'}
+        onClose={closeScreen}
+        notebookId={activeNotebookId}
+      />
       <SettingsModal
         open={openScreen === 'settings'}
         onClose={closeScreen}
@@ -652,6 +693,7 @@ export function App() {
         open={templatePickerOpen}
         onClose={() => setTemplatePickerOpen(false)}
       />
+      <WelcomeTour />
       <CalibrationModal />
       <CheatSheet open={cheatSheetOpen} />
       <PerfOverlay />

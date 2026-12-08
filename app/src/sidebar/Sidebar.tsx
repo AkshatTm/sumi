@@ -452,7 +452,7 @@ export function Sidebar() {
     >
       <div className="h-[36px] px-3 border-b border-[var(--line)] flex items-center justify-between gap-2 shrink-0">
         <span className="text-[13px] font-semibold tracking-tight text-[var(--text)] truncate">
-          Sumi 墨
+          Sumi
         </span>
         <button
           type="button"

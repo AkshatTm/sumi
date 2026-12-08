@@ -1,4 +1,7 @@
+pub mod fonts;
+pub mod images;
 pub mod models;
+pub mod pages_extra;
 pub mod repo;
 pub mod time;
 pub mod trash;
@@ -37,9 +40,13 @@ pub struct AppState {
 }
 
 fn migrations() -> Migrations<'static> {
-    Migrations::new(vec![M::up(include_str!(
-        "../../migrations/001_initial.sql"
-    ))])
+    Migrations::new(vec![
+        M::up(include_str!("../../migrations/001_initial.sql")),
+        M::up(include_str!("../../migrations/002_notebook_fonts.sql")),
+        M::up(include_str!(
+            "../../migrations/003_images_and_page_meta.sql"
+        )),
+    ])
 }
 
 pub fn configure_connection(conn: &Connection) -> Result<(), BackendError> {

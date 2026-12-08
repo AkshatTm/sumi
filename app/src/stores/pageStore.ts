@@ -20,6 +20,8 @@ import type {
   SketchRecord,
   TemplateRecord,
 } from '../ipc/types';
+import { useHistoryStore } from '../navigation/historyStore';
+import { useSavedStore } from '../page/savedStore';
 import {
   decodeSketchStrokes,
   outlineFromEncoded,
@@ -33,6 +35,7 @@ import {
   toSketchRecord,
   useInkStore,
 } from './inkStore';
+import { usePageMetaStore } from './pageMetaStore';
 import { SaveQueue, type SaveStatus } from './saveQueue';
 import { useSettingsStore } from './settingsStore';
 import { clampSizeLevel } from './sizeStore';
@@ -41,6 +44,7 @@ import { useTreeStore } from './treeStore';
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2.0;
 const ZOOM_STEP = 0.1;
+const ZOOM_PERSIST_DELAY_MS = 400;
 
 interface JsonNode {
   type?: string;
@@ -421,8 +425,10 @@ async function decodeAndLoadPage(
     .getState()
     .loadPageInk(page.id, decodedWords, page.sketches, decodedSketches);
   saveQueue.reset(page.id, page.rev);
+  useHistoryStore.getState().visit(page.id);
   setState({
     activePage: page,
+    zoom: usePageMetaStore.getState().zoom[page.id] ?? 1,
     saveStatus: 'saved',
     saveError: null,
     loading: false,
@@ -464,6 +470,7 @@ const saveQueue = new SaveQueue({
     usePageStore.setState({ saveStatus: status, saveError: error });
   },
   onSaved: (pageId, newRev) => {
+    useSavedStore.getState().flash();
     usePageStore.setState((state) => {
       if (!state.activePage || state.activePage.id !== pageId) {
         return state;
@@ -478,6 +485,44 @@ const saveQueue = new SaveQueue({
     });
   },
 });
+
+interface PendingZoom {
+  pageId: string;
+  zoom: number;
+}
+
+let pendingZoom: PendingZoom | null = null;
+let zoomTimer: ReturnType<typeof setTimeout> | null = null;
+
+function flushPendingZoom(): void {
+  if (zoomTimer !== null) {
+    clearTimeout(zoomTimer);
+    zoomTimer = null;
+  }
+  const pending = pendingZoom;
+  pendingZoom = null;
+  if (pending !== null) {
+    void usePageMetaStore
+      .getState()
+      .saveZoom(pending.pageId, pending.zoom)
+      .catch(() => undefined);
+  }
+}
+
+function scheduleZoomPersist(): void {
+  const { activePage, zoom } = usePageStore.getState();
+  if (activePage === null) {
+    return;
+  }
+  if (pendingZoom !== null && pendingZoom.pageId !== activePage.id) {
+    flushPendingZoom();
+  }
+  pendingZoom = { pageId: activePage.id, zoom };
+  if (zoomTimer !== null) {
+    clearTimeout(zoomTimer);
+  }
+  zoomTimer = setTimeout(flushPendingZoom, ZOOM_PERSIST_DELAY_MS);
+}
 
 export const usePageStore = create<PageState>((set, get) => ({
   activePage: null,
@@ -750,13 +795,25 @@ export const usePageStore = create<PageState>((set, get) => ({
 
   clearSaveError: () => set({ saveError: null, saveStatus: 'saved' }),
 
-  zoomIn: () => set((state) => ({ zoom: clampZoom(state.zoom + ZOOM_STEP) })),
+  zoomIn: () => {
+    set((state) => ({ zoom: clampZoom(state.zoom + ZOOM_STEP) }));
+    scheduleZoomPersist();
+  },
 
-  zoomOut: () => set((state) => ({ zoom: clampZoom(state.zoom - ZOOM_STEP) })),
+  zoomOut: () => {
+    set((state) => ({ zoom: clampZoom(state.zoom - ZOOM_STEP) }));
+    scheduleZoomPersist();
+  },
 
-  zoomReset: () => set({ zoom: 1.0 }),
+  zoomReset: () => {
+    set({ zoom: 1.0 });
+    scheduleZoomPersist();
+  },
 
-  setZoom: (zoom) => set({ zoom: clampZoom(zoom) }),
+  setZoom: (zoom) => {
+    set({ zoom: clampZoom(zoom) });
+    scheduleZoomPersist();
+  },
 
   refreshDbStatus: async () => {
     const dbStatus = await getDbStatus();

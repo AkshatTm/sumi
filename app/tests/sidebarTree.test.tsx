@@ -257,14 +257,14 @@ describe('Sidebar tree', () => {
 
     const sidebar = screen.getByTestId('sidebar');
     const handle = screen.getByTestId('sidebar-resize-handle');
-    expect(sidebar.style.width).toBe('260px');
+    expect(sidebar.style.width).toBe('240px');
 
     act(() => {
       handle.dispatchEvent(
         createSyntheticPointerEvent('pointerdown', {
           pointerType: 'mouse',
           buttons: 1,
-          clientX: 260,
+          clientX: 240,
           clientY: 100,
         }),
       );
@@ -313,6 +313,6 @@ describe('Sidebar tree', () => {
         }),
       );
     });
-    expect(sidebar.style.width).toBe('200px');
+    expect(sidebar.style.width).toBe('180px');
   });
 });

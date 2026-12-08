@@ -1,8 +1,9 @@
 import defaultKeymapJson from '../app/keymap.default.json';
-import type {
-  EffectivePenMode,
-  InputMode,
-  PointerTelemetry,
+import {
+  type EffectivePenMode,
+  type InputMode,
+  type PointerTelemetry,
+  useModeStore,
 } from '../stores/modeStore';
 
 export type PointerAction =
@@ -24,6 +25,7 @@ export interface ClassificationState {
   mode: InputMode;
   f13Held: boolean;
   altHeld?: boolean | undefined;
+  handMode?: boolean | undefined;
 }
 
 export interface PointerClassification {
@@ -38,6 +40,7 @@ export interface PointerClassification {
 
 export interface InputRouterCallbacks {
   getMode: () => InputMode;
+  getHandMode?: (() => boolean) | undefined;
   onHover?:
     | ((x: number, y: number, effectiveMode: EffectivePenMode) => void)
     | undefined;
@@ -118,6 +121,10 @@ interface TwoStepBinding {
 
 const CHORD_TIMEOUT_MS = 2000;
 const CHEAT_SHEET_HOLD_MS = 1000;
+const HAND_MOVE_SLOP_PX = 6;
+const HAND_HOLD_MS = 350;
+
+type HandGesture = 'pending' | 'pan' | 'select';
 const DEFAULT_KEYMAP: Readonly<Record<string, string>> = defaultKeymapJson;
 
 function parseSingleChord(raw: string): ParsedChord | null {
@@ -269,6 +276,17 @@ export function classifyPointerEvent(
 ): PointerClassification {
   if (event.pointerType === 'pen') {
     const effectiveMode = resolveEffectivePenMode(event, state);
+    if (effectiveMode === 'write' && state.handMode === true) {
+      return {
+        isPen: true,
+        action: 'passthrough',
+        effectiveMode: 'passthrough',
+        preventDefault: false,
+        stopPropagation: false,
+        notifyPenNotDetected: false,
+        insideWritingStrip,
+      };
+    }
     const action = resolvePenAction(
       event.type,
       event.buttons,
@@ -319,6 +337,13 @@ export class InputRouter {
   private panPointerId: number | null = null;
   private panLastX = 0;
   private panLastY = 0;
+  private handPointerId: number | null = null;
+  private handGesture: HandGesture = 'pending';
+  private handDownX = 0;
+  private handDownY = 0;
+  private handLastX = 0;
+  private handLastY = 0;
+  private handDownTime = 0;
   private hoveringInside = false;
   private lastInputWasPen = false;
   private lastPenTimestamp = 0;
@@ -515,6 +540,7 @@ export class InputRouter {
         mode: this.callbacks.getMode(),
         f13Held: this.f13Held,
         altHeld: this.altHeld,
+        handMode: !continuingActiveStroke && this.isHandMode(),
       },
       insideTarget || continuingActiveStroke,
     );
@@ -539,6 +565,12 @@ export class InputRouter {
       if (event.type === 'pointerdown') {
         this.callbacks.onPointerLift?.({ ...this.telemetry });
       }
+      return;
+    }
+
+    if (classification.action === 'passthrough') {
+      this.lastInputWasPen = false;
+      this.handleHandPointer(event, now);
       return;
     }
 
@@ -701,6 +733,64 @@ export class InputRouter {
       this.callbacks.onPointerLift?.({ ...this.telemetry });
     }
   };
+
+  private isHandMode(): boolean {
+    return this.callbacks.getHandMode?.() ?? useModeStore.getState().handMode;
+  }
+
+  private handleHandPointer(event: PointerEvent, now: number): void {
+    this.updateTelemetry(event, 'passthrough', 0, 0, now);
+    if (this.hoveringInside) {
+      this.hoveringInside = false;
+      this.callbacks.onHoverLeave?.();
+    }
+
+    if (event.type === 'pointerdown') {
+      this.handPointerId = event.pointerId;
+      this.handGesture = 'pending';
+      this.handDownX = event.clientX;
+      this.handDownY = event.clientY;
+      this.handLastX = event.clientX;
+      this.handLastY = event.clientY;
+      this.handDownTime = now;
+      return;
+    }
+
+    if (this.handPointerId !== event.pointerId) {
+      return;
+    }
+
+    if (event.type === 'pointerup' || event.type === 'pointercancel') {
+      this.handPointerId = null;
+      this.handGesture = 'pending';
+      return;
+    }
+
+    if (event.type !== 'pointermove' || (event.buttons & 1) === 0) {
+      return;
+    }
+
+    if (this.handGesture === 'pending') {
+      const distance = Math.hypot(
+        event.clientX - this.handDownX,
+        event.clientY - this.handDownY,
+      );
+      if (distance < HAND_MOVE_SLOP_PX) {
+        return;
+      }
+      this.handGesture =
+        now - this.handDownTime >= HAND_HOLD_MS ? 'select' : 'pan';
+    }
+
+    if (this.handGesture === 'pan') {
+      this.callbacks.onPanDelta?.(
+        this.handLastX - event.clientX,
+        this.handLastY - event.clientY,
+      );
+      this.handLastX = event.clientX;
+      this.handLastY = event.clientY;
+    }
+  }
 
   private dispatchMoveSample(
     x: number,

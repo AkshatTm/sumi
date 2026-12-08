@@ -102,7 +102,7 @@ fn schema_wal_foreign_keys_and_seeded_templates() {
         .conn()
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(user_version, 1);
+    assert_eq!(user_version, 3);
     assert!(db.check_integrity());
 
     for table in [
