@@ -8,9 +8,8 @@
 
 ## Git state
 
-- `main` = `f88f288` (`P5: search, backlinks, recognition job, tests ...`), tagged `p5-done`, CI green, pushed.
-- Tags on `main` and `origin`: `p0-done` to `p5-done`.
-- Current branch: `phase/p6-polish-export` (from `f88f288`). P6 work in progress, see below.
+- `main` = `980c2bd` (P6), tagged `p6-done`, CI green, pushed. Tags `p0-done` to `p6-done`.
+- Current branch: `phase/p7-onenote-ux` (from `980c2bd`): `b1ea709` P7 spec (PRD §8.12, DESIGN.md rewrite, TECH_STACK), `ddb9364` deps (fontsource fonts, `@uiw/codemirror-theme-vscode`, `window-vibrancy` 0.6) + stubs `app/src/input/penCommands.ts`, `app/src/components/PenBar.tsx`.
 ## Completed and merged (P0–P4)
 
 - **Step 0**: Renamed Inkwell to Sumi across docs, config and packages. Created `.gitignore`, `.gitattributes`, `.editorconfig`, `LICENSE`, `README.md`, `.github/workflows/ci.yml`. Pushed to GitHub.
@@ -24,11 +23,18 @@
 
 FTS5 search (title/body/code/callouts/ink, callout-kind filter, punctuation-safe), backlinks, WinRT recognition background job (debounced after `save_page`, at startup, `trigger_recognition_now`), 4 new IPC commands, 20 `p5_tests` incl. the ink-only "mergesort" gate, fixed DB-04 periodic checkpoint test. Human check `H14` added.
 
-## Phase 6 (`phase/p6-polish-export`): in progress
+## Phase 6: done (`p6-done`)
 
-- Done in working tree (uncommitted until verified): `app/src/settings/keymapStore.ts`, `app/src/components/SettingsModal.tsx`, `app/tests/settings.test.tsx`, `settings.open` (`Ctrl+,`) in `commands.ts`/`keymap.default.json` (NV-10). `app/src/stores/screensStore.ts` and `App.tsx` wiring for Settings, Trash and Export screens.
-- In progress: export (`src-tauri/src/export/**`, `ExportDialog.tsx`, `exportClient.ts`, `p6_export_tests.rs`; DB-07), trash/history (`TrashScreen.tsx`, `db/trash.rs`, `list_trash`, `HistoryModal.tsx` polish; DB-04/DB-05).
-- Still to do: register export + `list_trash` commands in `lib.rs`; add `trash.open` / `export.open` commands to `commands.ts` (`openTrash`/`openExport` already in `App.tsx` context); full verification; web-design audit; PROGRESS/README; commit, CI, merge, tag `p6-done`; `pnpm build` release installer; final report.
+Markdown + SVG export (page/notebook), HTML + WebView2 PDF (page; unverified in the live app, `H15`), `ExportDialog` (`Ctrl+Shift+E`), keymap rebinding + `SettingsModal` (`Ctrl+,`), `list_trash` + `TrashScreen` (`Ctrl+Shift+Delete`), `HistoryModal` keyboard nav. Parked: notebook PDF, history content preview, web-design audit and perf pass (moved into P7-F).
+
+## Phase 7 (`phase/p7-onenote-ux`): wave 1 in progress
+
+Spec: `docs/PRD.md` §8.12 (UX, PN, CB, TY, NZ, QL IDs). Reference screenshots `docs/reference/*.png` and `.agents/skills/` are not in the repo; DESIGN.md was written from the text spec.
+
+- Wave 1 (parallel subagents, uncommitted when this was written): P7-A layout/title bar (UX-01..04), P7-B fonts + migration (TY-01..03), P7-C slash menu + code box (CB-01..04), P7-D pens/Hand mode/normalization (PN-01..03, NZ-01..03).
+- Orchestrator integration after wave 1: keymap entries for P7-A commands, register P7-B commands in `lib.rs`, `import './fonts'` in `main.tsx`, ink colour command changes in `commands.ts`, App.tsx wiring, full verification, commit, CI.
+- Wave 2: P7-E QoL (UX-05, UX-06, QL-01..04, QL-06), P7-F design pass (QL-05 + audits).
+- Close: PROGRESS coverage + human checks (Hand mode, three pens, normalization real pen, image paste, fonts, Mica), README, merge, tag `p7-done`, `pnpm build`.
 ## Human checks
 
 `H1` to `H13` are `PENDING` in `PROGRESS.md` (real HS64 pen, GPU feel, 20 real handwriting fixtures, force-quit durability, visual checks). Add `H14` for live handwritten-ink search in P5.
