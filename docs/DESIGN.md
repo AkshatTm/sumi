@@ -91,7 +91,17 @@ Typed text sits on the same rules as ink: line height = rule spacing (28 px at 1
 | Page padding  | 72 px left (margin line at 56 px), 32 px right                 |
 | Rule spacing  | Wide 28 px · College 24 px · Grid 24 px squares · None         |
 
----
+### Reference observations (from the user's OneNote screenshots, 2026-12-08)
+
+- Title bar and pane 1 share one near-black surface with a faint purple tint (`#110D18`, Mica on Windows 11). The title bar shows the app icon, back/forward, then the page title ("Quick Sort - Sumi"), a centered 460 px search box with a 1 px `#3A3A3A` border, and window controls at the far right. No ribbon/menu row in Sumi (keyboard-first); the palette replaces it.
+- Pane 1: a hamburger button at the top collapses the panes; notebook row has a coloured notebook icon, chevron and name; section rows have a short rounded colour pill (4 × 18 px, radius 2 px) at the left, selected row `#2A2A2A` with bold text; "+ New Section" below; pinned footer row at the bottom.
+- Pane 2 (`#2B2B2B`): an outlined "Add Page" button (icon + label, 1 px `#4A4A4A` border, 4 px radius) and a sort icon button on the same row; page rows 32 px, selected row `#3A3A3A` with semibold text, others regular.
+- Page (`#212121`): the red margin line (`#8B1E24`, 1 px) runs the full page height including the header, about 60 px from the page's left edge. Rules are thin blue-grey lines (`#22344A`), about 27 px apart at 100% zoom, starting just below the header.
+- Page header: title ~30 px, light weight (300–400), starts just right of the margin line; a thin `#4A4A4A` underline spans under the title and date (~340 px); date and time on one line in `#A0A0A0`, separated by a wide gap ("Tuesday, December 8, 2026 12:08 AM").
+- Top right of the page area: a small search icon button and an expand (full page) icon button; Sumi puts the pen bar to their left.
+- Code box: full content width; header bar `#3B3A39` with the bold label (language name), body `#1E1E1E`, 1 px `#5A5A5A` border, no visible radius; Cascadia Code; VS Code Dark+ colours (keywords `#569CD6`, functions italic `#DCDCAA`, comments italic, numbers `#B5CEA8`, strings `#CE9178`, preprocessor `#C586C0`); long lines wrap.
+
+## These observations override the token values above where they differ: `--bg-titlebar`/`--bg-pane1` `#110D18`, `--bg-pane2` `#2B2B2B`, `--bg-page` `#212121`, `--bg-selected` `#3A3A3A`, `--rule` `#22344A`, `--margin` `#8B1E24`, `--bg-code` `#1E1E1E`, `--bg-code-head` `#3B3A39`, code border `#5A5A5A`.
 
 ## 3. Layout
 
