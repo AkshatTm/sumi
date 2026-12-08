@@ -4,11 +4,14 @@ import {
   executeCommand,
   pasteCodeIntoEditor,
 } from './app/commands';
+import { ExportDialog } from './components/ExportDialog';
 import { HistoryModal } from './components/HistoryModal';
 import { PageLinkModal } from './components/PageLinkModal';
 import { QuickSwitcher } from './components/QuickSwitcher';
 import { SearchModal } from './components/SearchModal';
+import { SettingsModal } from './components/SettingsModal';
 import { TocModal } from './components/TocModal';
+import { TrashScreen } from './components/TrashScreen';
 import { FixtureRecorder } from './dev/FixtureRecorder';
 import { PenTestPage } from './dev/PenTestPage';
 import {
@@ -36,11 +39,13 @@ import { CheatSheet } from './palette/CheatSheet';
 import { CommandPalette } from './palette/CommandPalette';
 import { TemplatePicker } from './palette/TemplatePicker';
 import { PerfOverlay } from './perf/PerfOverlay';
+import { getRouterKeymap, loadKeymap } from './settings/keymapStore';
 import { Sidebar } from './sidebar/Sidebar';
 import { useEditorUiStore } from './stores/editorUiStore';
 import { useInkStore } from './stores/inkStore';
 import { type DevTab, useModeStore } from './stores/modeStore';
 import { usePageStore } from './stores/pageStore';
+import { useScreensStore } from './stores/screensStore';
 import { useSettingsStore } from './stores/settingsStore';
 import { useTreeStore } from './stores/treeStore';
 import { CalibrationModal } from './strip/CalibrationModal';
@@ -107,6 +112,19 @@ export function App() {
   const calibrationModalOpen = useSettingsStore(
     (state) => state.calibrationModalOpen,
   );
+  const openScreen = useScreensStore((state) => state.openScreen);
+  const closeScreen = useScreensStore((state) => state.close);
+  const activePageId = usePageStore((state) => state.activePage?.id ?? null);
+  const activeSectionId = usePageStore(
+    (state) => state.activePage?.sectionId ?? null,
+  );
+  const activeNotebookId = useTreeStore((state) =>
+    activeSectionId === null
+      ? null
+      : (state.notebooks.find((notebook) =>
+          notebook.sections.some((section) => section.id === activeSectionId),
+        )?.id ?? null),
+  );
 
   const [runtimeInfo, setRuntimeInfo] = useState<RuntimeInfo>({
     appName: 'Sumi',
@@ -125,6 +143,7 @@ export function App() {
     void (async () => {
       try {
         await useSettingsStore.getState().loadSettings();
+        await loadKeymap();
         await useTreeStore.getState().loadTree();
         await usePageStore.getState().loadTemplates();
         await usePageStore.getState().refreshDbStatus();
@@ -198,7 +217,8 @@ export function App() {
     tocModalOpen ||
     pageLinkModalOpen ||
     historyModalOpen ||
-    calibrationModalOpen;
+    calibrationModalOpen ||
+    openScreen !== null;
 
   const commandContext = useMemo<CommandContext>(
     () => ({
@@ -214,6 +234,9 @@ export function App() {
       openPageLinkModal: () =>
         useEditorUiStore.getState().togglePageLinkModal(),
       openHistoryModal: () => useEditorUiStore.getState().toggleHistoryModal(),
+      openSettings: () => useScreensStore.getState().show('settings'),
+      openTrash: () => useScreensStore.getState().show('trash'),
+      openExport: () => useScreensStore.getState().show('export'),
       openTemplatePicker: () => {
         setPaletteOpen(false);
         setTemplatePickerOpen(true);
@@ -251,7 +274,8 @@ export function App() {
           uiState.tocModalOpen ||
           uiState.pageLinkModalOpen ||
           uiState.historyModalOpen ||
-          calibOpen,
+          calibOpen ||
+          useScreensStore.getState().openScreen !== null,
         openPalette: () => uiState.togglePalette(),
         closePalette: () => uiState.setPaletteOpen(false),
         openQuickSwitcher: () => uiState.toggleQuickSwitcher(),
@@ -260,6 +284,9 @@ export function App() {
         openTocModal: () => uiState.toggleTocModal(),
         openPageLinkModal: () => uiState.togglePageLinkModal(),
         openHistoryModal: () => uiState.toggleHistoryModal(),
+        openSettings: () => useScreensStore.getState().show('settings'),
+        openTrash: () => useScreensStore.getState().show('trash'),
+        openExport: () => useScreensStore.getState().show('export'),
         openTemplatePicker: () => {
           uiState.setPaletteOpen(false);
           uiState.setTemplatePickerOpen(true);
@@ -295,6 +322,7 @@ export function App() {
 
     const router = new InputRouter({
       getMode: () => useModeStore.getState().mode,
+      getKeymap: getRouterKeymap,
       onPenTargetChange: (insideStrip) => {
         if (penInsideStrip !== insideStrip) {
           if (insideStrip) {
@@ -603,6 +631,22 @@ export function App() {
       <HistoryModal
         open={historyModalOpen}
         onClose={() => setHistoryModalOpen(false)}
+      />
+      <SettingsModal
+        open={openScreen === 'settings'}
+        onClose={closeScreen}
+        notebookId={activeNotebookId}
+      />
+      <TrashScreen
+        open={openScreen === 'trash'}
+        onClose={closeScreen}
+        onRestored={() => void useTreeStore.getState().loadTree()}
+      />
+      <ExportDialog
+        open={openScreen === 'export'}
+        onClose={closeScreen}
+        pageId={activePageId}
+        notebookId={activeNotebookId}
       />
       <TemplatePicker
         open={templatePickerOpen}

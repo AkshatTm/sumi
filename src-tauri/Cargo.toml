@@ -30,3 +30,5 @@ ulid = "1"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = ["Foundation", "Foundation_Collections", "Foundation_Numerics", "UI_Input_Inking", "Win32_System_Com", "Win32_System_WinRT"] }
+webview2-com = "0.39"
+windows-core = "0.62"

@@ -1,6 +1,7 @@
 pub mod commands;
 pub mod db;
 pub mod error;
+pub mod export;
 pub mod jobs;
 pub mod logging;
 pub mod recognition;
@@ -59,6 +60,11 @@ pub fn run() {
             commands::list_backlinks,
             commands::get_recognition_status,
             commands::trigger_recognition_now,
+            commands::list_trash,
+            export::commands::export_page_markdown,
+            export::commands::export_notebook_markdown,
+            export::commands::export_page_html,
+            export::commands::export_page_pdf,
         ])
         .run(tauri::generate_context!())
     {

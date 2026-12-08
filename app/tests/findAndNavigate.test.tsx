@@ -792,6 +792,14 @@ describe('Phase 5: QuickSwitcher, Global Search, Find on Page, TOC, Page Links, 
       );
     });
 
+    await act(async () => {
+      fireEvent.click(
+        screen.getByTestId(
+          `history-restore-confirm-btn-${baselineVersion?.id ?? 0}`,
+        ),
+      );
+    });
+
     await waitFor(() => {
       expect(screen.queryByTestId('history-modal')).toBeNull();
       expect(screen.getByTestId('page-body-editor').textContent).toContain(

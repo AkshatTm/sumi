@@ -61,6 +61,15 @@ export interface TrashedPageSummary {
   updatedAt: number;
 }
 
+export interface TrashedPage {
+  id: string;
+  title: string;
+  notebookName: string;
+  sectionName: string;
+  deletedAt: number;
+  daysLeft: number;
+}
+
 export interface TreeResponse {
   notebooks: NotebookNode[];
   trash: TrashedPageSummary[];

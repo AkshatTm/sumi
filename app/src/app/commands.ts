@@ -17,6 +17,7 @@ import {
   parseVsCodeClipboardMode,
 } from '../editor/languageDetect';
 import { getStripControl } from '../input/stripSurfaceBridge';
+import { getEffectiveShortcut } from '../settings/keymapStore';
 import { useEditorUiStore } from '../stores/editorUiStore';
 import { useInkStore } from '../stores/inkStore';
 import { useModeStore } from '../stores/modeStore';
@@ -57,6 +58,9 @@ export interface CommandContext {
   openTocModal: () => void;
   openPageLinkModal: () => void;
   openHistoryModal: () => void;
+  openSettings?: (() => void) | undefined;
+  openTrash?: (() => void) | undefined;
+  openExport?: (() => void) | undefined;
   openTemplatePicker: () => void;
   createNewPage: () => Promise<void>;
   navigatePage: (delta: -1 | 1) => Promise<void>;
@@ -196,7 +200,7 @@ export async function pasteCodeIntoEditor(editor: Editor): Promise<boolean> {
   return insertCodeBlockWithText(editor, text, language);
 }
 
-export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
+const BASE_COMMANDS: readonly CommandDefinition[] = [
   {
     id: 'nav.newPage',
     title: 'New Page',
@@ -272,6 +276,14 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     when: (ctx) =>
       ctx.editor !== null && usePageStore.getState().activePage !== null,
     run: (ctx) => ctx.openPageLinkModal(),
+  },
+  {
+    id: 'settings.open',
+    title: 'Settings',
+    category: 'Navigation',
+    shortcut: shortcutFor('settings.open'),
+    keywords: ['preferences', 'keyboard', 'rebind', 'shortcuts', 'calibration'],
+    run: (ctx) => ctx.openSettings?.(),
   },
   {
     id: 'view.toggleSidebar',
@@ -645,6 +657,22 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     run: (ctx) => ctx.openHistoryModal(),
   },
   {
+    id: 'page.trash',
+    title: 'Open Trash',
+    category: 'Page',
+    shortcut: shortcutFor('page.trash'),
+    keywords: ['deleted', 'restore', 'trash', 'bin'],
+    run: (ctx) => ctx.openTrash?.(),
+  },
+  {
+    id: 'page.export',
+    title: 'Export Page or Notebook',
+    category: 'Page',
+    shortcut: shortcutFor('page.export'),
+    keywords: ['export', 'markdown', 'pdf', 'obsidian', 'svg'],
+    run: (ctx) => ctx.openExport?.(),
+  },
+  {
     id: 'mode.toggleDraw',
     title: 'Toggle Free-draw Mode',
     category: 'Modes',
@@ -664,6 +692,16 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     run: () => useModeStore.getState().toggleEraseMode(),
   },
 ];
+
+function withLiveShortcut(command: CommandDefinition): CommandDefinition {
+  return Object.defineProperty({ ...command }, 'shortcut', {
+    get: () => getEffectiveShortcut(command.id),
+    enumerable: true,
+  });
+}
+
+export const COMMAND_REGISTRY: readonly CommandDefinition[] =
+  BASE_COMMANDS.map(withLiveShortcut);
 
 const COMMAND_MAP = new Map<string, CommandDefinition>(
   COMMAND_REGISTRY.map((command) => [command.id, command]),

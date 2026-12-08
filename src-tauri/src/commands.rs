@@ -9,6 +9,7 @@ use crate::db::models::{
     BacklinkSummary, DbStatus, NodeKind, PageData, PageVersionSummary, RecognitionStatus,
     SavePagePayload, SearchHit, TemplateRecord, TreeResponse,
 };
+use crate::db::trash::TrashedPage;
 use crate::db::AppState;
 use crate::error::BackendError;
 use crate::{jobs, recognition};
@@ -187,6 +188,12 @@ pub async fn restore_page(state: State<'_, AppState>, id: String) -> Result<(), 
 pub async fn purge_trash(state: State<'_, AppState>, id: Option<String>) -> Result<(), String> {
     let app_state = state.inner().clone();
     run_blocking(move || app_state.with_db(|db| db.purge_trash(id))).await
+}
+
+#[tauri::command]
+pub async fn list_trash(state: State<'_, AppState>) -> Result<Vec<TrashedPage>, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || app_state.with_db(|db| db.list_trash())).await
 }
 
 #[tauri::command]

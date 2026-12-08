@@ -19,6 +19,7 @@ import type {
   SectionNode,
   SketchRecord,
   TemplateRecord,
+  TrashedPage,
   TreeResponse,
 } from './types';
 
@@ -77,6 +78,7 @@ export interface IpcAdapter {
   setNotebookRuleSpacing: (id: string, ruleSpacing: number) => Promise<void>;
   trashPage: (id: string) => Promise<void>;
   restorePage: (id: string) => Promise<void>;
+  listTrash: () => Promise<TrashedPage[]>;
   purgeTrash: (id?: string) => Promise<void>;
   getPage: (id: string) => Promise<PageData>;
   savePage: (payload: SavePagePayload) => Promise<number>;
@@ -249,6 +251,7 @@ function createTauriIpcAdapter(): IpcAdapter {
       invoke<void>('set_notebook_rule_spacing', { id, ruleSpacing }),
     trashPage: (id) => invoke<void>('trash_page', { id }),
     restorePage: (id) => invoke<void>('restore_page', { id }),
+    listTrash: () => invoke<TrashedPage[]>('list_trash'),
     purgeTrash: (id) =>
       invoke<void>('purge_trash', id !== undefined ? { id } : {}),
     getPage: (id) => invoke<PageData>('get_page', { id }),
@@ -1004,6 +1007,28 @@ export function createMemoryIpcAdapter(
       page.updatedAt = Date.now();
     },
 
+    listTrash: async () => {
+      const dayMs = 86_400_000;
+      const now = Date.now();
+      return [...pages.values()]
+        .filter((page) => page.deletedAt !== null)
+        .sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0))
+        .map((page) => {
+          const section = sections.get(page.sectionId);
+          const notebook = section ? notebooks.get(section.notebookId) : null;
+          const deletedAt = page.deletedAt ?? 0;
+          const remaining = deletedAt + 30 * dayMs - now;
+          return {
+            id: page.id,
+            title: page.title,
+            notebookName: notebook?.name ?? '',
+            sectionName: section?.name ?? '',
+            deletedAt,
+            daysLeft: remaining <= 0 ? 0 : Math.ceil(remaining / dayMs),
+          };
+        });
+    },
+
     purgeTrash: async (id) => {
       if (id !== undefined) {
         const page = pages.get(id);
@@ -1607,6 +1632,10 @@ export function trashPage(id: string): Promise<void> {
 
 export function restorePage(id: string): Promise<void> {
   return getAdapter().restorePage(id);
+}
+
+export function listTrash(): Promise<TrashedPage[]> {
+  return getAdapter().listTrash();
 }
 
 export function purgeTrash(id?: string): Promise<void> {

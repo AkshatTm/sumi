@@ -1,6 +1,7 @@
 pub mod models;
 pub mod repo;
 pub mod time;
+pub mod trash;
 
 use std::ffi::{OsStr, OsString};
 use std::fs::OpenOptions;

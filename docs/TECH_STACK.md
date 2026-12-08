@@ -233,7 +233,9 @@ Test assets: Hershey Simplex font data (public domain), vendored at `crates/ink-
 
 Record every dependency added beyond this document.
 
-| Package / crate                    | Version | Reason                                                                                   | Phase |
-| ---------------------------------- | ------- | ---------------------------------------------------------------------------------------- | ----- |
-| `thiserror` (in `crates/ink-core`) | `2.x`   | Typed errors for pure-Rust `ink-core` functions (already listed for `src-tauri` in §3.2) | P0    |
-| `@codemirror/commands`             | `6.x`   | `indentWithTab` and `defaultKeymap` for CodeMirror 6 code blocks (`BL-02`)               | P2    |
+| Package / crate                     | Version | Reason                                                                                                                | Phase |
+| ----------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------- | ----- |
+| `thiserror` (in `crates/ink-core`)  | `2.x`   | Typed errors for pure-Rust `ink-core` functions (already listed for `src-tauri` in §3.2)                              | P0    |
+| `@codemirror/commands`              | `6.x`   | `indentWithTab` and `defaultKeymap` for CodeMirror 6 code blocks (`BL-02`)                                            | P2    |
+| `webview2-com` (src-tauri, Windows) | `0.39`  | `PrintToPdf` on a hidden WebView2 window for PDF export (`DB-07`); same version Tauri already locks, no new download  | P6    |
+| `windows-core` (src-tauri, Windows) | `0.62`  | `Interface`/`HSTRING` types matching `webview2-com` 0.39 for the `PrintToPdf` call (`DB-07`); already in `Cargo.lock` | P6    |

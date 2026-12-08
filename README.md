@@ -12,7 +12,7 @@ A local-first Windows desktop notebook for handwritten coding notes (DSA, Rust, 
 | P3    | Ink engine and writing strip | Automated checks passed | `p3-done` |
 | P4    | Free-draw mode               | Automated checks passed | `p4-done` |
 | P5    | Find everything              | Automated checks passed | `p5-done` |
-| P6    | Polish and export            | Not started             | —         |
+| P6    | Polish and export            | Automated checks passed | `p6-done` |
 
 ## What Sumi Is
 
