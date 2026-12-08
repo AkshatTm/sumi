@@ -64,14 +64,16 @@ export function TitleBar({ onBack, onForward }: TitleBarProps) {
         data-tauri-drag-region
         className="w-[180px] shrink-0 pl-3 flex items-center gap-1"
       >
-        <span
+        <img
           data-tauri-drag-region
           data-testid="app-icon"
+          src="/sumi-logo.svg"
+          alt=""
           aria-hidden="true"
-          className="w-[20px] text-[15px] leading-none text-[var(--accent)]"
-        >
-          墨
-        </span>
+          width={18}
+          height={18}
+          className="w-[18px] h-[18px] shrink-0 rounded-[4px]"
+        />
         <button
           type="button"
           aria-label="Toggle panes"

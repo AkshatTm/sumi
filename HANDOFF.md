@@ -2,7 +2,7 @@
 
 ## Project and repo
 
-- Sumi (墨), renamed from Inkwell (`dev.akshat.sumi`, `sumi.db`, `sumi://page/<id>`, `@sumi/ink-core`, `sumi.exe`).
+- Sumi, renamed from Inkwell (`dev.akshat.sumi`, `sumi.db`, `sumi://page/<id>`, `@sumi/ink-core`, `sumi.exe`).
 - Workspace: `c:\Users\Lenovo\AKSHAT\PROJECTS\PROMPT BASED\InkWell`
 - GitHub (private): https://github.com/AkshatTm/sumi
 

@@ -2,7 +2,7 @@
 
 | Field          | Value                                                                                  |
 | -------------- | -------------------------------------------------------------------------------------- |
-| Product        | Sumi (墨)                                                                              |
+| Product        | Sumi                                                                                   |
 | Owner          | Akshat Tomar                                                                           |
 | Platform       | Windows 11 desktop, local-only                                                         |
 | Input hardware | HUION HS64 screenless pen tablet + laptop keyboard + touchpad                          |

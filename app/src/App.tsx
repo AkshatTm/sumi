@@ -568,7 +568,7 @@ export function App() {
             <div className="p-3 flex flex-col gap-4">
               <div className="px-2 py-1 border-b border-[var(--line)] flex items-baseline justify-between">
                 <span className="text-[14px] font-semibold tracking-tight text-[var(--text)]">
-                  Sumi 墨
+                  Sumi
                 </span>
                 <span className="text-[12px] text-[var(--text-muted)]">
                   P0 Spike
