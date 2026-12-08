@@ -3,5 +3,13 @@
   "identifier": "default",
   "description": "Default capabilities for Sumi",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open", "window-state:default"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging",
+    "dialog:allow-open",
+    "window-state:default"
+  ]
 }

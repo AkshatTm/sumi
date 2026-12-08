@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type ScreenId = 'settings' | 'trash' | 'export';
+export type ScreenId = 'settings' | 'trash' | 'export' | 'notebookSettings';
 
 export interface ScreensState {
   openScreen: ScreenId | null;

@@ -1,3 +1,4 @@
+﻿pub mod fonts;
 pub mod models;
 pub mod repo;
 pub mod time;
@@ -37,9 +38,10 @@ pub struct AppState {
 }
 
 fn migrations() -> Migrations<'static> {
-    Migrations::new(vec![M::up(include_str!(
-        "../../migrations/001_initial.sql"
-    ))])
+    Migrations::new(vec![
+        M::up(include_str!("../../migrations/001_initial.sql")),
+        M::up(include_str!("../../migrations/002_notebook_fonts.sql")),
+    ])
 }
 
 pub fn configure_connection(conn: &Connection) -> Result<(), BackendError> {

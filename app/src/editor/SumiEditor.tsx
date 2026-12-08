@@ -9,8 +9,10 @@ import { useEffect, useRef, useState } from 'react';
 import { ulid } from 'ulid';
 import type { HeadingRecord } from '../ipc/types';
 import { extractHeadings } from './extensions/BlockActions';
+import { CodePaste } from './extensions/CodePaste';
 import { FindHighlight } from './extensions/FindHighlight';
 import { PageLinkMark } from './extensions/PageLinkMark';
+import { SlashMenu } from './extensions/SlashMenu';
 import { UniqueBlockId } from './extensions/UniqueBlockId';
 import { CalloutNode } from './nodes/CalloutNode';
 import { CodeBlockNode } from './nodes/CodeBlockNode';
@@ -102,6 +104,8 @@ export function SumiEditor({
       PageLinkMark,
       FindHighlight,
       UniqueBlockId,
+      SlashMenu,
+      CodePaste,
     ],
     content: initialContent,
     editorProps: {

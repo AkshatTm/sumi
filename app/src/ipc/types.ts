@@ -225,3 +225,8 @@ export interface RecognitionStatus {
   pendingCount: number;
   message: string | null;
 }
+
+export interface NotebookFonts {
+  fontFamily: string;
+  codeFont: string;
+}

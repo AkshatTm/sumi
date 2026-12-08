@@ -7,6 +7,7 @@ import type {
   FixtureLine,
   InkWordRecord,
   NodeKind,
+  NotebookFonts,
   NotebookNode,
   PageData,
   PageSummary,
@@ -79,6 +80,12 @@ export interface IpcAdapter {
   trashPage: (id: string) => Promise<void>;
   restorePage: (id: string) => Promise<void>;
   listTrash: () => Promise<TrashedPage[]>;
+  getNotebookFonts: (notebookId: string) => Promise<NotebookFonts>;
+  setNotebookFonts: (
+    notebookId: string,
+    fontFamily: string,
+    codeFont: string,
+  ) => Promise<NotebookFonts>;
   purgeTrash: (id?: string) => Promise<void>;
   getPage: (id: string) => Promise<PageData>;
   savePage: (payload: SavePagePayload) => Promise<number>;
@@ -252,6 +259,14 @@ function createTauriIpcAdapter(): IpcAdapter {
     trashPage: (id) => invoke<void>('trash_page', { id }),
     restorePage: (id) => invoke<void>('restore_page', { id }),
     listTrash: () => invoke<TrashedPage[]>('list_trash'),
+    getNotebookFonts: (notebookId) =>
+      invoke<NotebookFonts>('get_notebook_fonts', { notebookId }),
+    setNotebookFonts: (notebookId, fontFamily, codeFont) =>
+      invoke<NotebookFonts>('set_notebook_fonts', {
+        notebookId,
+        fontFamily,
+        codeFont,
+      }),
     purgeTrash: (id) =>
       invoke<void>('purge_trash', id !== undefined ? { id } : {}),
     getPage: (id) => invoke<PageData>('get_page', { id }),
@@ -652,6 +667,7 @@ export function createMemoryIpcAdapter(
   const drafts = new Map<string, number[]>();
   const versions = new Map<number, StoredVersion>();
   const settings = new Map<string, string>();
+  const notebookFonts = new Map<string, NotebookFonts>();
   const templates = new Map<string, TemplateRecord>();
   for (const tpl of DEFAULT_TEMPLATES) {
     templates.set(tpl.id, { ...tpl });
@@ -1046,6 +1062,27 @@ export function createMemoryIpcAdapter(
           drafts.delete(pageId);
         }
       }
+    },
+
+    getNotebookFonts: async (notebookId) => {
+      if (!notebooks.has(notebookId)) {
+        throw new Error(`Notebook not found: ${notebookId}`);
+      }
+      return (
+        notebookFonts.get(notebookId) ?? {
+          fontFamily: 'Inter',
+          codeFont: 'Cascadia Code',
+        }
+      );
+    },
+
+    setNotebookFonts: async (notebookId, fontFamily, codeFont) => {
+      if (!notebooks.has(notebookId)) {
+        throw new Error(`Notebook not found: ${notebookId}`);
+      }
+      const fonts = { fontFamily, codeFont };
+      notebookFonts.set(notebookId, fonts);
+      return fonts;
     },
 
     getPage: async (id) => {
@@ -1636,6 +1673,18 @@ export function restorePage(id: string): Promise<void> {
 
 export function listTrash(): Promise<TrashedPage[]> {
   return getAdapter().listTrash();
+}
+
+export function getNotebookFonts(notebookId: string): Promise<NotebookFonts> {
+  return getAdapter().getNotebookFonts(notebookId);
+}
+
+export function setNotebookFonts(
+  notebookId: string,
+  fontFamily: string,
+  codeFont: string,
+): Promise<NotebookFonts> {
+  return getAdapter().setNotebookFonts(notebookId, fontFamily, codeFont);
 }
 
 export function purgeTrash(id?: string): Promise<void> {

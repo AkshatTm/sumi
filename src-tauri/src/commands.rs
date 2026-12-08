@@ -377,3 +377,26 @@ pub async fn delete_template(state: State<'_, AppState>, id: String) -> Result<(
     let app_state = state.inner().clone();
     run_blocking(move || app_state.with_db(|db| db.delete_template(id))).await
 }
+
+#[tauri::command]
+pub async fn get_notebook_fonts(
+    state: State<'_, AppState>,
+    notebook_id: String,
+) -> Result<crate::db::fonts::NotebookFonts, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || app_state.with_db(|db| db.get_notebook_fonts(notebook_id))).await
+}
+
+#[tauri::command]
+pub async fn set_notebook_fonts(
+    state: State<'_, AppState>,
+    notebook_id: String,
+    font_family: String,
+    code_font: String,
+) -> Result<crate::db::fonts::NotebookFonts, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || {
+        app_state.with_db(|db| db.set_notebook_fonts(notebook_id, font_family, code_font))
+    })
+    .await
+}

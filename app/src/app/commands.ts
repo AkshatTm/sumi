@@ -18,11 +18,13 @@ import {
 } from '../editor/languageDetect';
 import { PEN_COMMANDS } from '../input/penCommands';
 import { getStripControl } from '../input/stripSurfaceBridge';
+import { type RuleStyle, useLayoutStore } from '../panes/layoutStore';
 import { getEffectiveShortcut } from '../settings/keymapStore';
 import { useEditorUiStore } from '../stores/editorUiStore';
 import { useInkStore } from '../stores/inkStore';
 import { useModeStore } from '../stores/modeStore';
 import { usePageStore } from '../stores/pageStore';
+import { useScreensStore } from '../stores/screensStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { useTreeStore } from '../stores/treeStore';
 import defaultKeymapJson from './keymap.default.json';
@@ -201,6 +203,31 @@ export async function pasteCodeIntoEditor(editor: Editor): Promise<boolean> {
   return insertCodeBlockWithText(editor, text, language);
 }
 
+function ruleStyleCommand(style: RuleStyle, title: string): CommandDefinition {
+  const id = `page.rule${style.charAt(0).toUpperCase()}${style.slice(1)}`;
+  return {
+    id,
+    title,
+    category: 'Page',
+    shortcut: shortcutFor(id),
+    keywords: ['rule', 'lines', 'ruled', 'paper', 'grid'],
+    when: () => usePageStore.getState().activePage !== null,
+    run: () => {
+      const pageId = usePageStore.getState().activePage?.id;
+      return pageId
+        ? useLayoutStore.getState().setPageRule(pageId, style)
+        : undefined;
+    },
+  };
+}
+
+const RULE_STYLE_COMMANDS: readonly CommandDefinition[] = [
+  ruleStyleCommand('wide', 'Rule Style: Wide'),
+  ruleStyleCommand('college', 'Rule Style: College'),
+  ruleStyleCommand('grid', 'Rule Style: Grid'),
+  ruleStyleCommand('none', 'Rule Style: None'),
+];
+
 const BASE_COMMANDS: readonly CommandDefinition[] = [
   {
     id: 'nav.newPage',
@@ -292,6 +319,14 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
     category: 'View',
     shortcut: shortcutFor('view.toggleSidebar'),
     run: () => useModeStore.getState().toggleSidebar(),
+  },
+  {
+    id: 'view.togglePageList',
+    title: 'Toggle Page List',
+    category: 'View',
+    shortcut: shortcutFor('view.togglePageList'),
+    keywords: ['pages', 'pane'],
+    run: () => useLayoutStore.getState().togglePageList(),
   },
   {
     id: 'view.fullPage',
@@ -412,29 +447,18 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
   },
   {
     id: 'ink.colorWhite',
-    title: 'Ink Color: White',
+    title: 'Pen',
     category: 'Ink',
     shortcut: shortcutFor('ink.colorWhite'),
-    keywords: ['color', 'white', 'pen'],
+    keywords: ['pen', 'color', 'white'],
     when: (ctx) => !ctx.overlayOpen,
     run: (ctx) => {
       setInkColor(ctx.editor, 0);
     },
   },
   {
-    id: 'ink.colorBlue',
-    title: 'Ink Color: Blue',
-    category: 'Ink',
-    shortcut: shortcutFor('ink.colorBlue'),
-    keywords: ['color', 'blue', 'pen'],
-    when: (ctx) => !ctx.overlayOpen,
-    run: (ctx) => {
-      setInkColor(ctx.editor, 1);
-    },
-  },
-  {
     id: 'ink.colorRed',
-    title: 'Ink Color: Red',
+    title: 'Red pen',
     category: 'Ink',
     shortcut: shortcutFor('ink.colorRed'),
     keywords: ['color', 'red', 'mistake'],
@@ -445,7 +469,7 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
   },
   {
     id: 'ink.colorHighlight',
-    title: 'Ink Color: Highlighter',
+    title: 'Highlighter',
     category: 'Ink',
     shortcut: shortcutFor('ink.colorHighlight'),
     keywords: ['color', 'highlight', 'yellow'],
@@ -632,6 +656,7 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
       }
     },
   },
+  ...RULE_STYLE_COMMANDS,
   {
     id: 'page.newFromTemplate',
     title: 'New Page from Template',
@@ -656,6 +681,14 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
     keywords: ['versions', 'history', 'restore', 'checkpoint'],
     when: () => usePageStore.getState().activePage !== null,
     run: (ctx) => ctx.openHistoryModal(),
+  },
+  {
+    id: 'notebook.settings',
+    title: 'Notebook Settings: Fonts',
+    category: 'Page',
+    shortcut: shortcutFor('notebook.settings'),
+    keywords: ['font', 'typeface', 'notebook', 'code font'],
+    run: () => useScreensStore.getState().show('notebookSettings'),
   },
   {
     id: 'page.trash',

@@ -26,9 +26,8 @@
   "size.up": "Ctrl+]",
   "size.down": "Ctrl+[",
   "ink.colorWhite": "Alt+1",
-  "ink.colorBlue": "Alt+2",
-  "ink.colorRed": "Alt+3",
-  "ink.colorHighlight": "Alt+4",
+  "ink.colorRed": "Alt+2",
+  "ink.colorHighlight": "Alt+3",
   "ink.joinWords": "Ctrl+J",
   "ink.deleteLastWord": "Ctrl+Backspace",
   "strip.clear": "Escape",
@@ -48,5 +47,12 @@
   "page.checkpoint": "Ctrl+S",
   "page.history": "Ctrl+H",
   "mode.toggleDraw": "Ctrl+T",
-  "mode.toggleErase": "Ctrl+E"
+  "mode.toggleErase": "Ctrl+E",
+  "mode.toggleHand": "Ctrl+Shift+H",
+  "view.togglePageList": "Ctrl+Shift+D",
+  "page.ruleWide": "Ctrl+Alt+W",
+  "page.ruleCollege": "Ctrl+Alt+L",
+  "page.ruleGrid": "Ctrl+Alt+G",
+  "page.ruleNone": "Ctrl+Alt+N",
+  "notebook.settings": "Ctrl+Alt+,"
 }

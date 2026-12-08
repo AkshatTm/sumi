@@ -60,11 +60,13 @@ const INK_COLOR_CSS: Record<InkColor, string> = {
 };
 
 const INK_COLOR_NAMES: Record<InkColor, string> = {
-  0: 'White ink (Alt+1)',
-  1: 'Blue ink (Alt+2)',
-  2: 'Red ink (Alt+3)',
-  3: 'Highlighter (Alt+4)',
+  0: 'Pen (Alt+1)',
+  1: 'Blue ink',
+  2: 'Red pen (Alt+2)',
+  3: 'Highlighter (Alt+3)',
 };
+
+const STRIP_COLOR_CHOICES: readonly InkColor[] = [0, 2, 3];
 
 function getHoverColor(mode: EffectivePenMode): string {
   switch (mode) {
@@ -75,7 +77,7 @@ function getHoverColor(mode: EffectivePenMode): string {
     case 'lasso':
       return 'var(--accent)';
     case 'write':
-      return 'var(--ink-white)';
+      return 'var(--mode-write, var(--ink-white))';
   }
 }
 
@@ -91,7 +93,10 @@ function getModeLabel(mode: EffectivePenMode): {
     case 'lasso':
       return { word: 'Lasso', color: 'var(--accent)' };
     case 'write':
-      return { word: 'Write', color: 'var(--ink-white)' };
+      return {
+        word: 'Write',
+        color: 'var(--mode-write, var(--ink-white))',
+      };
   }
 }
 
@@ -211,6 +216,7 @@ function resolveScratchOutTargets(
 
 export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
   const mode = useModeStore((state) => state.mode);
+  const handMode = useModeStore((state) => state.handMode);
   const lassoActive = useModeStore((state) => state.lassoActive);
   const setGpuInfo = useModeStore((state) => state.setGpuInfo);
 
@@ -788,7 +794,10 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
   }, [pageId, clearStripInternal, syncDomMetrics]);
 
   const effectiveBadgeMode: EffectivePenMode = lassoActive ? 'lasso' : mode;
-  const modeMeta = getModeLabel(effectiveBadgeMode);
+  const modeMeta =
+    handMode && effectiveBadgeMode === 'write'
+      ? { word: 'Hand', color: 'var(--mode-hand, var(--accent))' }
+      : getModeLabel(effectiveBadgeMode);
   const sizeLabel = SIZE_LEVEL_LABELS[level] ?? 'Body';
   const factor = SIZE_LEVEL_FACTORS[level] ?? 0.45;
   const guideHeightPx = Math.max(
@@ -848,7 +857,7 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
           className="m-0 flex items-center gap-1 px-1.5 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-app)]"
           aria-label="Ink colors"
         >
-          {([0, 1, 2, 3] as const).map((colorIdx) => {
+          {STRIP_COLOR_CHOICES.map((colorIdx) => {
             const active = color === colorIdx;
             return (
               <button

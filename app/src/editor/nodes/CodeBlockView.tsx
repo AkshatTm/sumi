@@ -7,17 +7,15 @@ import { rust } from '@codemirror/lang-rust';
 import { sql } from '@codemirror/lang-sql';
 import {
   bracketMatching,
-  defaultHighlightStyle,
-  HighlightStyle,
   type LanguageSupport,
   StreamLanguage,
-  syntaxHighlighting,
 } from '@codemirror/language';
 import { go } from '@codemirror/legacy-modes/mode/go';
 import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { TextSelection } from '@tiptap/pm/state';
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
+import { vscodeDarkInit, vscodeDarkStyle } from '@uiw/codemirror-theme-vscode';
 import { useEffect, useRef, useState } from 'react';
 import { AnchoredSketchLayer } from '../../draw/AnchoredSketchLayer';
 import {
@@ -29,80 +27,53 @@ import {
 
 const COLLAPSE_LINE_THRESHOLD = 25;
 
-const DARK_COLOR_MAP: Record<string, string> = {
-  '#404740': '#8B8F96',
-  '#708': '#B48EF2',
-  '#219': '#F2B35B',
-  '#164': '#7EC699',
-  '#a11': '#98C379',
-  '#e40': '#F2B35B',
-  '#00f': '#6EA8FE',
-  '#30a': '#E6E6E3',
-  '#085': '#F2B35B',
-  '#167': '#F2B35B',
-  '#256': '#6EA8FE',
-  '#00c': '#6EA8FE',
-  '#940': '#8B8F96',
-  '#f00': '#F2777A',
-};
+const COMMENT_COLOR = '#6a9955';
 
-const sumiHighlightStyle = HighlightStyle.define(
-  defaultHighlightStyle.specs.map((spec) => {
-    const rawColor = typeof spec.color === 'string' ? spec.color : null;
-    if (rawColor === null) {
-      return spec;
-    }
-    return {
-      ...spec,
-      color: DARK_COLOR_MAP[rawColor] ?? '#E6E6E3',
-    };
+const FUNCTION_COLOR = '#dcdcaa';
+
+function findStyle(color: string) {
+  return vscodeDarkStyle?.find(
+    (style) => style.color === color && Array.isArray(style.tag),
+  );
+}
+
+const commentStyle = findStyle(COMMENT_COLOR);
+const functionStyle = findStyle(FUNCTION_COLOR);
+
+const sumiCodeTheme = [
+  vscodeDarkInit({
+    settings: {
+      background: '#1e1e1e',
+      gutterBackground: '#1e1e1e',
+      fontFamily: 'var(--font-code, "Cascadia Code", Consolas, monospace)',
+    },
+    styles: [
+      ...(commentStyle
+        ? [{ tag: commentStyle.tag, color: COMMENT_COLOR, fontStyle: 'italic' }]
+        : []),
+      ...(functionStyle
+        ? [
+            {
+              tag: functionStyle.tag,
+              color: FUNCTION_COLOR,
+              fontStyle: 'italic',
+            },
+          ]
+        : []),
+    ],
   }),
-  { themeType: 'dark' },
-);
-
-const sumiCodeTheme = EditorView.theme(
-  {
-    '&': {
-      backgroundColor: '#101114',
-      color: '#E6E6E3',
-      fontFamily: 'var(--font-code)',
-      fontSize: '13.5px',
-      lineHeight: '1.55',
-    },
-    '.cm-content': {
-      fontFamily: 'var(--font-code)',
-      padding: '10px 0',
-      caretColor: '#6EA8FE',
-    },
-    '.cm-gutters': {
-      backgroundColor: '#101114',
-      color: '#5A5E66',
-      borderRight: '1px solid #25282D',
-      userSelect: 'none',
-    },
+  EditorView.lineWrapping,
+  EditorView.theme({
+    '&': { fontSize: '13.5px', lineHeight: '1.55' },
+    '.cm-content': { padding: '10px 0' },
     '.cm-lineNumbers .cm-gutterElement': {
       padding: '0 10px 0 8px',
       minWidth: '28px',
     },
-    '.cm-activeLine': {
-      backgroundColor: 'rgba(255, 255, 255, 0.03)',
-    },
-    '.cm-activeLineGutter': {
-      backgroundColor: 'rgba(255, 255, 255, 0.03)',
-      color: '#8B8F96',
-    },
-    '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': {
-      backgroundColor: 'rgba(110, 168, 254, 0.22)',
-    },
-    '.cm-cursor': {
-      borderLeftColor: '#6EA8FE',
-    },
-    '&.cm-focused': {
-      outline: 'none',
-    },
-  },
-  { dark: true },
-);
+    '.cm-gutters': { userSelect: 'none' },
+    '&.cm-focused': { outline: 'none' },
+  }),
+];
 
 function getCodeMirrorLanguage(
   lang: SupportedCodeLang,
@@ -230,7 +201,6 @@ export function CodeBlockView({
         bracketMatching(),
         keymap.of([indentWithTab, ...defaultKeymap]),
         sumiCodeTheme,
-        syntaxHighlighting(sumiHighlightStyle),
         languageCompartment.of(getCodeMirrorLanguage(initialLanguage)),
         EditorView.updateListener.of((update) => {
           if (update.focusChanged && update.view.hasFocus) {
@@ -356,7 +326,8 @@ export function CodeBlockView({
     >
       <div
         contentEditable={false}
-        className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-100 absolute top-2 right-2 z-10 flex items-center gap-1.5"
+        data-testid="codeblock-header"
+        className="sumi-codeblock-header"
       >
         <select
           data-testid="codeblock-lang-select"
@@ -366,7 +337,7 @@ export function CodeBlockView({
             const nextLang = normalizeCodeLanguage(event.target.value) ?? 'cpp';
             updateAttributes({ language: nextLang });
           }}
-          className="h-[24px] px-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)]"
+          className="sumi-codeblock-lang"
         >
           {SUPPORTED_CODE_LANGS.map((langOption) => (
             <option key={langOption} value={langOption}>
@@ -375,20 +346,35 @@ export function CodeBlockView({
           ))}
         </select>
 
+        <span className="sumi-codeblock-spacer" />
+
         <button
           type="button"
           data-testid="codeblock-copy-btn"
           onClick={() => void handleCopy()}
-          className="h-[24px] px-2 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)]"
+          className="sumi-codeblock-action"
         >
           {copied ? 'Copied' : 'Copy'}
         </button>
+
+        {isCollapsible && (
+          <button
+            type="button"
+            data-testid="codeblock-collapse-toggle"
+            aria-expanded={!isCollapsed}
+            aria-label={isCollapsed ? 'Expand code' : 'Collapse code'}
+            onClick={() => updateAttributes({ collapsed: !collapsed })}
+            className="sumi-codeblock-action"
+          >
+            {isCollapsed ? 'Expand' : 'Collapse'}
+          </button>
+        )}
       </div>
 
       <div
         ref={hostRef}
         data-testid="codeblock-cm-host"
-        className="rounded-[8px] overflow-hidden"
+        className="sumi-codeblock-body"
       />
 
       <AnchoredSketchLayer blockId={blockId} rev={sketchRev} />

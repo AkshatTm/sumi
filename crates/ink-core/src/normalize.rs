@@ -90,6 +90,49 @@ fn simplify_scaled_stroke(points: Vec<Point>) -> Vec<Point> {
         .collect()
 }
 
+fn ascender_extent_limits(level: SizeLevel, rule_spacing: f32) -> (f32, f32) {
+    let (min_lines, max_lines) = match level {
+        SizeLevel::Small | SizeLevel::Body => (0.0, 0.9),
+        SizeLevel::SubHeading => (1.12, 1.9),
+        SizeLevel::Heading => (2.12, 2.9),
+    };
+    (min_lines * rule_spacing, max_lines * rule_spacing)
+}
+
+fn fit_ascender_span(
+    groups: &mut [(Vec<Stroke>, Vec<Stroke>)],
+    level: SizeLevel,
+    rule_spacing: f32,
+) {
+    let core_extent = size_level_factor(level) * rule_spacing;
+    let top = groups
+        .iter()
+        .flat_map(|(strokes, _)| strokes.iter())
+        .flat_map(|s| s.points.iter())
+        .map(|p| p.y)
+        .fold(f32::INFINITY, f32::min);
+    if !top.is_finite() {
+        return;
+    }
+    let extent = -top;
+    if extent <= core_extent * 1.15 {
+        return;
+    }
+    let (min_extent, max_extent) = ascender_extent_limits(level, rule_spacing);
+    let target = extent.clamp(min_extent, max_extent).max(core_extent * 1.15);
+    if (target - extent).abs() < 1e-3 {
+        return;
+    }
+    let gain = (target - core_extent) / (extent - core_extent);
+    for (strokes, _) in groups.iter_mut() {
+        for p in strokes.iter_mut().flat_map(|s| s.points.iter_mut()) {
+            if p.y < -core_extent {
+                p.y = -core_extent + (p.y + core_extent) * gain;
+            }
+        }
+    }
+}
+
 pub(crate) fn build_ink_word(
     mut strokes: Vec<Stroke>,
     raw_strokes: Vec<Stroke>,
@@ -170,25 +213,33 @@ pub fn normalize_line_with_breaks(
     };
     let scale = (size_level_factor(params.level) * rule_spacing) / safe_h;
 
-    let mut words = Vec::with_capacity(word_groups.len());
-    for (word_strokes, word_raw) in word_groups {
-        let scaled_strokes: Vec<Stroke> = word_strokes
-            .into_iter()
-            .map(|s| {
-                let scaled_pts: Vec<Point> = s
-                    .points
-                    .into_iter()
-                    .map(|p| Point {
-                        x: p.x * scale,
-                        y: (p.y - baseline_y) * scale,
-                        t: p.t,
-                    })
-                    .collect();
-                Stroke {
-                    points: simplify_scaled_stroke(scaled_pts),
-                }
-            })
-            .collect();
+    let mut scaled_groups: Vec<(Vec<Stroke>, Vec<Stroke>)> = word_groups
+        .into_iter()
+        .map(|(word_strokes, word_raw)| {
+            let scaled_strokes: Vec<Stroke> = word_strokes
+                .into_iter()
+                .map(|s| {
+                    let scaled_pts: Vec<Point> = s
+                        .points
+                        .into_iter()
+                        .map(|p| Point {
+                            x: p.x * scale,
+                            y: (p.y - baseline_y) * scale,
+                            t: p.t,
+                        })
+                        .collect();
+                    Stroke {
+                        points: simplify_scaled_stroke(scaled_pts),
+                    }
+                })
+                .collect();
+            (scaled_strokes, word_raw)
+        })
+        .collect();
+    fit_ascender_span(&mut scaled_groups, params.level, rule_spacing);
+
+    let mut words = Vec::with_capacity(scaled_groups.len());
+    for (scaled_strokes, word_raw) in scaled_groups {
         if let Some(word) = build_ink_word(scaled_strokes, word_raw) {
             words.push(word);
         }
