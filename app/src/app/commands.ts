@@ -16,8 +16,17 @@ import {
   detectCodeLanguage,
   parseVsCodeClipboardMode,
 } from '../editor/languageDetect';
+import { toggleTodo } from '../editor/nodes/todoActions';
 import { PEN_COMMANDS } from '../input/penCommands';
 import { getStripControl } from '../input/stripSurfaceBridge';
+import { navigateBack, navigateForward } from '../navigation/navigate';
+import {
+  applyPageWidthZoom,
+  duplicatePageAndOpen,
+  toggleStarForActivePage,
+  toggleStarredFilter,
+  usePageActionsStore,
+} from '../page/pageActions';
 import { type RuleStyle, useLayoutStore } from '../panes/layoutStore';
 import { getEffectiveShortcut } from '../settings/keymapStore';
 import { useEditorUiStore } from '../stores/editorUiStore';
@@ -238,6 +247,24 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
     run: (ctx) => ctx.createNewPage(),
   },
   {
+    id: 'nav.back',
+    title: 'Back',
+    category: 'Navigation',
+    shortcut: shortcutFor('nav.back'),
+    keywords: ['history', 'previous', 'page'],
+    when: (ctx) => !ctx.overlayOpen,
+    run: () => navigateBack(),
+  },
+  {
+    id: 'nav.forward',
+    title: 'Forward',
+    category: 'Navigation',
+    shortcut: shortcutFor('nav.forward'),
+    keywords: ['history', 'next', 'page'],
+    when: (ctx) => !ctx.overlayOpen,
+    run: () => navigateForward(),
+  },
+  {
     id: 'nav.nextPage',
     title: 'Next Page',
     category: 'Navigation',
@@ -356,6 +383,24 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
     category: 'View',
     shortcut: shortcutFor('view.zoomReset'),
     run: () => usePageStore.getState().zoomReset(),
+  },
+  {
+    id: 'view.zoom100',
+    title: 'Zoom 100%',
+    category: 'View',
+    shortcut: shortcutFor('view.zoom100'),
+    keywords: ['zoom', 'actual size'],
+    when: () => usePageStore.getState().activePage !== null,
+    run: () => usePageStore.getState().setZoom(1),
+  },
+  {
+    id: 'view.zoomPageWidth',
+    title: 'Zoom to Page Width',
+    category: 'View',
+    shortcut: shortcutFor('view.zoomPageWidth'),
+    keywords: ['zoom', 'fit', 'width'],
+    when: () => usePageStore.getState().activePage !== null,
+    run: () => applyPageWidthZoom(),
   },
   {
     id: 'view.perfOverlay',
@@ -621,6 +666,19 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
     },
   },
   {
+    id: 'block.todoToggle',
+    title: 'Toggle To-do',
+    category: 'Blocks',
+    shortcut: shortcutFor('block.todoToggle'),
+    keywords: ['checklist', 'checkbox', 'task', 'done'],
+    when: canEditBlocks,
+    run: (ctx) => {
+      if (ctx.editor) {
+        toggleTodo(ctx.editor);
+      }
+    },
+  },
+  {
     id: 'block.moveUp',
     title: 'Move Block Up',
     category: 'Blocks',
@@ -664,6 +722,54 @@ const BASE_COMMANDS: readonly CommandDefinition[] = [
     shortcut: shortcutFor('page.newFromTemplate'),
     keywords: ['template', 'algorithm', 'rust', 'system design'],
     run: (ctx) => ctx.openTemplatePicker(),
+  },
+  {
+    id: 'page.duplicate',
+    title: 'Duplicate Page',
+    category: 'Page',
+    shortcut: shortcutFor('page.duplicate'),
+    keywords: ['copy', 'clone'],
+    when: (ctx) =>
+      !ctx.overlayOpen && usePageStore.getState().activePage !== null,
+    run: async () => {
+      const pageId = usePageStore.getState().activePage?.id;
+      if (pageId !== undefined) {
+        await duplicatePageAndOpen(pageId);
+      }
+    },
+  },
+  {
+    id: 'page.move',
+    title: 'Move Page to Section',
+    category: 'Page',
+    shortcut: shortcutFor('page.move'),
+    keywords: ['section', 'relocate'],
+    when: (ctx) =>
+      !ctx.overlayOpen && usePageStore.getState().activePage !== null,
+    run: () => {
+      const pageId = usePageStore.getState().activePage?.id;
+      if (pageId !== undefined) {
+        usePageActionsStore.getState().openMovePicker(pageId);
+      }
+    },
+  },
+  {
+    id: 'page.star',
+    title: 'Star or Unstar Page',
+    category: 'Page',
+    shortcut: shortcutFor('page.star'),
+    keywords: ['favorite', 'revise later', 'bookmark'],
+    when: (ctx) =>
+      !ctx.overlayOpen && usePageStore.getState().activePage !== null,
+    run: () => toggleStarForActivePage(),
+  },
+  {
+    id: 'page.starredFilter',
+    title: 'Show Starred Pages Only',
+    category: 'Page',
+    shortcut: shortcutFor('page.starredFilter'),
+    keywords: ['favorite', 'revise later', 'filter'],
+    run: () => toggleStarredFilter(),
   },
   {
     id: 'page.checkpoint',

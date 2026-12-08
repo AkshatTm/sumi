@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
+use crate::db::images::{base64_encode, extension_for_mime};
 use crate::db::models::{InkWordRecord, PageData, SketchRecord};
 use crate::error::BackendError;
 use crate::export::svg::{ink_word_svg, sketch_svg};
@@ -15,8 +16,16 @@ pub enum Format {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asset {
     pub file_name: String,
-    pub svg: String,
+    pub data: Vec<u8>,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportImage {
+    pub mime: String,
+    pub data: Vec<u8>,
+}
+
+pub type ImageMap = HashMap<String, ExportImage>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rendered {
@@ -34,6 +43,7 @@ struct Renderer<'a> {
     ink_words: HashMap<&'a str, &'a InkWordRecord>,
     sketches: &'a [SketchRecord],
     links: &'a LinkMap,
+    images: &'a ImageMap,
     emitted_sketches: HashSet<String>,
     assets: Vec<Asset>,
 }
@@ -42,6 +52,15 @@ pub fn render_page(
     page: &PageData,
     format: Format,
     links: &LinkMap,
+) -> Result<Rendered, BackendError> {
+    render_page_with_images(page, format, links, &ImageMap::new())
+}
+
+pub fn render_page_with_images(
+    page: &PageData,
+    format: Format,
+    links: &LinkMap,
+    images: &ImageMap,
 ) -> Result<Rendered, BackendError> {
     let doc: Value = serde_json::from_str(&page.doc_json)?;
     let mut renderer = Renderer {
@@ -53,6 +72,7 @@ pub fn render_page(
             .collect(),
         sketches: &page.sketches,
         links,
+        images,
         emitted_sketches: HashSet::new(),
         assets: Vec::new(),
     };
@@ -178,8 +198,16 @@ fn page_id_of_link(mark: &Value) -> Option<String> {
 
 impl Renderer<'_> {
     fn children(&mut self, node: &Value, out: &mut String) {
-        for child in content(node) {
+        let blocks = content(node);
+        for (index, child) in blocks.iter().enumerate() {
             self.block(child, out);
+            let ends_todo_run = node_type(child) == "todoItem"
+                && blocks
+                    .get(index + 1)
+                    .is_none_or(|next| node_type(next) != "todoItem");
+            if ends_todo_run && self.format == Format::Markdown {
+                out.push('\n');
+            }
         }
     }
 
@@ -194,6 +222,8 @@ impl Renderer<'_> {
                 Format::Html => "<hr>\n",
             }),
             "sketch" => self.sketch_node(node, out),
+            "image" => self.image_block(node, out),
+            "todoItem" => self.todo_item(node, out),
             "bulletList" => self.list(node, false, out),
             "orderedList" => self.list(node, true, out),
             "blockquote" => self.blockquote(node, out),
@@ -234,6 +264,56 @@ impl Renderer<'_> {
                 "<pre><code class=\"language-{}\">{}</code></pre>\n",
                 escape_html(language),
                 escape_html(&code)
+            )),
+        }
+    }
+
+    fn todo_item(&mut self, node: &Value, out: &mut String) {
+        let inline = self.inlines(content(node));
+        let inline = inline.trim();
+        let checked = node
+            .get("attrs")
+            .and_then(|attrs| attrs.get("checked"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        match self.format {
+            Format::Markdown => {
+                let mark = if checked { "x" } else { " " };
+                out.push_str(&format!("- [{mark}] {inline}\n"));
+            }
+            Format::Html => {
+                let attr = if checked { " checked" } else { "" };
+                out.push_str(&format!(
+                    "<ul class=\"todo\"><li><input type=\"checkbox\" disabled{attr}> {inline}</li></ul>\n"
+                ));
+            }
+        }
+    }
+
+    fn image_block(&mut self, node: &Value, out: &mut String) {
+        let Some(id) = attr_str(node, "imageId") else {
+            return;
+        };
+        let images = self.images;
+        let Some(image) = images.get(id) else {
+            return;
+        };
+        match self.format {
+            Format::Markdown => {
+                let file_name =
+                    format!("{}.{}", safe_asset_id(id), extension_for_mime(&image.mime));
+                if !self.assets.iter().any(|asset| asset.file_name == file_name) {
+                    self.assets.push(Asset {
+                        file_name: file_name.clone(),
+                        data: image.data.clone(),
+                    });
+                }
+                out.push_str(&format!("![]({ASSET_DIR}/{file_name})\n\n"));
+            }
+            Format::Html => out.push_str(&format!(
+                "<p class=\"image-block\"><img src=\"data:{};base64,{}\" alt=\"\"></p>\n",
+                escape_html(&image.mime),
+                base64_encode(&image.data)
             )),
         }
     }
@@ -368,7 +448,10 @@ impl Renderer<'_> {
                 let file_name = format!("{}.svg", safe_asset_id(id));
                 let link = format!("![]({ASSET_DIR}/{file_name})");
                 if !self.assets.iter().any(|asset| asset.file_name == file_name) {
-                    self.assets.push(Asset { file_name, svg });
+                    self.assets.push(Asset {
+                        file_name,
+                        data: svg.into_bytes(),
+                    });
                 }
                 link
             }

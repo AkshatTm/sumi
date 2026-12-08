@@ -230,3 +230,16 @@ export interface NotebookFonts {
   fontFamily: string;
   codeFont: string;
 }
+
+export interface PageMeta {
+  pageId: string;
+  starred: boolean;
+  zoom: number | null;
+}
+
+export interface ImagePayload {
+  mime: string;
+  width: number;
+  height: number;
+  dataBase64: string;
+}

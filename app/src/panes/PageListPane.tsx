@@ -3,6 +3,12 @@ import {
   useVirtualizer,
 } from '@tanstack/react-virtual';
 import { useMemo, useRef, useState } from 'react';
+import {
+  duplicatePageAndOpen,
+  movePageAndKeepOpen,
+  usePageActionsStore,
+} from '../page/pageActions';
+import { usePageMetaStore } from '../stores/pageMetaStore';
 import { usePageStore } from '../stores/pageStore';
 import { useTreeStore } from '../stores/treeStore';
 import { ContextMenu, MenuItem } from './ContextMenu';
@@ -58,6 +64,16 @@ export function PageListPane({ open }: PageListPaneProps) {
   const pageSort = useLayoutStore((state) => state.pageSort);
   const setPageSort = useLayoutStore((state) => state.setPageSort);
 
+  const starred = usePageMetaStore((state) => state.starred);
+  const starredOnly = usePageMetaStore((state) => state.starredOnly);
+  const toggleStar = usePageMetaStore((state) => state.toggleStar);
+  const toggleStarredOnly = usePageMetaStore(
+    (state) => state.toggleStarredOnly,
+  );
+  const movePicker = usePageActionsStore((state) => state.movePicker);
+  const openMovePicker = usePageActionsStore((state) => state.openMovePicker);
+  const closeMovePicker = usePageActionsStore((state) => state.closeMovePicker);
+
   const [menu, setMenu] = useState<PageMenu | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
@@ -69,10 +85,16 @@ export function PageListPane({ open }: PageListPaneProps) {
     selectedSectionId,
   );
 
-  const pages = useMemo(
-    () => sortPages(section?.pages ?? [], pageSort),
-    [section, pageSort],
-  );
+  const pages = useMemo(() => {
+    const source = starredOnly
+      ? notebooks.flatMap((notebook) =>
+          notebook.sections.flatMap((candidate) =>
+            candidate.pages.filter((page) => starred[page.id] === true),
+          ),
+        )
+      : (section?.pages ?? []);
+    return sortPages(source, pageSort);
+  }, [notebooks, section, pageSort, starredOnly, starred]);
 
   const virtualizer = useVirtualizer({
     count: pages.length,
@@ -143,6 +165,18 @@ export function PageListPane({ open }: PageListPaneProps) {
           </span>
           Add Page
         </button>
+        <button
+          type="button"
+          data-testid="starred-filter-btn"
+          aria-label="Show starred pages only"
+          aria-pressed={starredOnly}
+          title="Starred pages"
+          onClick={toggleStarredOnly}
+          style={{ color: starredOnly ? 'var(--accent)' : 'var(--text-muted)' }}
+          className="h-[28px] w-[28px] flex items-center justify-center rounded-[4px] bg-transparent border border-[#4a4a4a] text-[13px] hover:bg-[var(--bg-hover)]"
+        >
+          <span aria-hidden="true">{starredOnly ? '\u2605' : '\u2606'}</span>
+        </button>
         <label className="relative h-[28px] w-[56px] flex items-center justify-center rounded-[4px] border border-[#4a4a4a] text-[var(--text-muted)] hover:bg-[var(--bg-hover)]">
           <span aria-hidden="true" className="pointer-events-none text-[13px]">
             ⇅
@@ -174,7 +208,7 @@ export function PageListPane({ open }: PageListPaneProps) {
       >
         {pages.length === 0 ? (
           <div className="px-3 py-3 text-[12px] text-[var(--text-faint)]">
-            No pages in this section.
+            {starredOnly ? 'No starred pages.' : 'No pages in this section.'}
           </div>
         ) : (
           <ul
@@ -254,6 +288,15 @@ export function PageListPane({ open }: PageListPaneProps) {
                       {title}
                     </button>
                   )}
+                  {starred[page.id] === true && (
+                    <span
+                      aria-hidden="true"
+                      data-testid={`page-star-${page.id}`}
+                      className="shrink-0 pr-3 text-[12px] text-[var(--accent)]"
+                    >
+                      {'\u2605'}
+                    </span>
+                  )}
                 </li>
               );
             })}
@@ -272,10 +315,51 @@ export function PageListPane({ open }: PageListPaneProps) {
             }}
           />
           <MenuItem
+            label={starred[menu.id] === true ? 'Unstar' : 'Star'}
+            onSelect={() => {
+              void toggleStar(menu.id);
+              setMenu(null);
+            }}
+          />
+          <MenuItem
+            label="Duplicate"
+            onSelect={() => {
+              void duplicatePageAndOpen(menu.id);
+              setMenu(null);
+            }}
+          />
+          <MenuItem
+            label="Move to section..."
+            onSelect={() => {
+              openMovePicker(menu.id, menu.x, menu.y);
+              setMenu(null);
+            }}
+          />
+          <MenuItem
             label="Delete"
             danger
             onSelect={() => void handleTrash(menu.id)}
           />
+        </ContextMenu>
+      )}
+      {movePicker && (
+        <ContextMenu
+          x={movePicker.x}
+          y={movePicker.y}
+          onClose={closeMovePicker}
+        >
+          {notebooks.flatMap((notebook) =>
+            notebook.sections.map((candidate) => (
+              <MenuItem
+                key={candidate.id}
+                label={`${notebook.name} / ${candidate.name}`}
+                onSelect={() => {
+                  closeMovePicker();
+                  void movePageAndKeepOpen(movePicker.pageId, candidate.id);
+                }}
+              />
+            )),
+          )}
         </ContextMenu>
       )}
     </ResizablePane>

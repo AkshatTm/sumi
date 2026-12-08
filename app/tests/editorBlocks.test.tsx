@@ -158,10 +158,12 @@ describe('SumiEditor and Tiptap blocks (SZ-01..04, BL-01..07)', () => {
       'divider',
       'doc',
       'hardBreak',
+      'image',
       'inkWord',
       'paragraph',
       'sketch',
       'text',
+      'todoItem',
       'toggle',
     ]);
     expect(editor.schema.nodes.sketch).toBeDefined();

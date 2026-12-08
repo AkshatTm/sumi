@@ -33,7 +33,9 @@ import { useSettingsStore } from '../stores/settingsStore';
 import { useTreeStore } from '../stores/treeStore';
 import { pointInPolygon } from '../strip/inkEngine';
 import { WritingStrip } from '../strip/WritingStrip';
+import { EmptyStatePanel } from './EmptyStatePanel';
 import { PageHeader } from './PageHeader';
+import { SavedIndicator } from './SavedIndicator';
 
 const RULE_SPACING_OPTIONS = [24, 28, 32, 36] as const;
 
@@ -689,6 +691,7 @@ export function RegisterPage() {
             </select>
           </label>
         )}
+        <SavedIndicator />
         {activePage !== null && (
           <button
             type="button"
@@ -781,11 +784,14 @@ export function RegisterPage() {
           />
 
           {activePage === null ? (
-            <div
-              data-testid="empty-page-state"
-              className="mt-24 text-[14px] text-[var(--text-muted)] text-center"
-            >
-              Press Ctrl+N for a new page, or Ctrl+Shift+N for a template.
+            <div className="mt-24 flex flex-col items-center">
+              <div
+                data-testid="empty-page-state"
+                className="text-[14px] text-[var(--text-muted)] text-center"
+              >
+                Press Ctrl+N for a new page, or Ctrl+Shift+N for a template.
+              </div>
+              <EmptyStatePanel />
             </div>
           ) : (
             <article
@@ -830,6 +836,8 @@ export function RegisterPage() {
                   bodyRef={bodyRef}
                 />
               </div>
+
+              <EmptyStatePanel />
 
               <section
                 data-testid="page-backlinks-footer"

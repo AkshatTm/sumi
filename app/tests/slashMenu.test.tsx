@@ -146,7 +146,7 @@ describe('slash menu in the editor (CB-01)', () => {
     expect(
       screen.getByTestId('slash-menu').querySelectorAll('[role="option"]')
         .length,
-    ).toBe(7);
+    ).toBe(9);
     await typeSlash(editor, 'ru');
     await waitFor(() => {
       expect(

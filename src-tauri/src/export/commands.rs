@@ -74,12 +74,13 @@ pub async fn export_page_pdf(
 ) -> Result<String, String> {
     let app_state = state.inner().clone();
     run_blocking(move || {
-        let (page, pdf_path) = app_state.with_db(|db| {
+        let (page, images, pdf_path) = app_state.with_db(|db| {
             let page = db.get_page(page_id.clone())?;
+            let images = export::page_images(db, &page_id)?;
             let pdf_path = export::pdf_target_path(db, &page_id, &dest_dir)?;
-            Ok((page, pdf_path))
+            Ok((page, images, pdf_path))
         })?;
-        let html = export::build_page_html(&page)?;
+        let html = export::build_page_html_with_images(&page, &images)?;
         let html_path = std::env::temp_dir().join(format!(
             "sumi-export-{}.html",
             ulid::Ulid::new().to_string().to_lowercase()

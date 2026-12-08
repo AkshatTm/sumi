@@ -9,6 +9,7 @@ import {
   createSection,
   deleteNotebook,
   deleteSection,
+  duplicatePage,
   listTree,
   moveNode,
   purgeTrash,
@@ -59,6 +60,8 @@ export interface TreeState {
   ) => Promise<void>;
   deleteNotebook: (id: string) => Promise<void>;
   deleteSection: (id: string) => Promise<void>;
+  duplicatePage: (id: string) => Promise<string>;
+  movePageToSection: (id: string, sectionId: string) => Promise<void>;
   trashPage: (id: string) => Promise<void>;
   restorePage: (id: string) => Promise<void>;
   purgeTrash: (id?: string) => Promise<void>;
@@ -264,6 +267,16 @@ export const useTreeStore = create<TreeState>((set, get) => ({
   deleteSection: async (id) => {
     await deleteSection(id);
     await get().loadTree();
+  },
+
+  duplicatePage: async (id) => {
+    const newId = await duplicatePage(id);
+    await get().loadTree();
+    return newId;
+  },
+
+  movePageToSection: async (id, sectionId) => {
+    await get().reorderNode('page', id, sectionId, Number.MAX_SAFE_INTEGER);
   },
 
   trashPage: async (id) => {

@@ -5,11 +5,13 @@ import type {
   BacklinkSummary,
   DbStatus,
   FixtureLine,
+  ImagePayload,
   InkWordRecord,
   NodeKind,
   NotebookFonts,
   NotebookNode,
   PageData,
+  PageMeta,
   PageSummary,
   PageVersionSummary,
   RecognitionStatus,
@@ -108,6 +110,18 @@ export interface IpcAdapter {
   listBacklinks: (pageId: string) => Promise<BacklinkSummary[]>;
   getRecognitionStatus: () => Promise<RecognitionStatus>;
   triggerRecognitionNow: (pageId?: string | null) => Promise<number>;
+  saveImage: (
+    pageId: string,
+    mime: string,
+    width: number,
+    height: number,
+    dataBase64: string,
+  ) => Promise<string>;
+  getImage: (id: string) => Promise<ImagePayload>;
+  duplicatePage: (id: string) => Promise<string>;
+  listPageMeta: () => Promise<PageMeta[]>;
+  setPageStarred: (id: string, starred: boolean) => Promise<void>;
+  setPageZoom: (id: string, zoom: number) => Promise<void>;
 }
 
 interface StoredVersion {
@@ -138,6 +152,14 @@ interface StoredSection {
   createdAt: number;
   updatedAt: number;
 }
+
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+const MEMORY_IMAGE_MIMES = [
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+];
 
 export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -304,6 +326,20 @@ function createTauriIpcAdapter(): IpcAdapter {
       invoke<RecognitionStatus>('get_recognition_status'),
     triggerRecognitionNow: (pageId) =>
       invoke<number>('trigger_recognition_now', { pageId: pageId ?? null }),
+    saveImage: (pageId, mime, width, height, dataBase64) =>
+      invoke<string>('save_image', {
+        pageId,
+        mime,
+        width,
+        height,
+        dataBase64,
+      }),
+    getImage: (id) => invoke<ImagePayload>('get_image', { id }),
+    duplicatePage: (id) => invoke<string>('duplicate_page', { id }),
+    listPageMeta: () => invoke<PageMeta[]>('list_page_meta'),
+    setPageStarred: (id, starred) =>
+      invoke<void>('set_page_starred', { id, starred }),
+    setPageZoom: (id, zoom) => invoke<void>('set_page_zoom', { id, zoom }),
   };
 }
 
@@ -668,6 +704,8 @@ export function createMemoryIpcAdapter(
   const versions = new Map<number, StoredVersion>();
   const settings = new Map<string, string>();
   const notebookFonts = new Map<string, NotebookFonts>();
+  const images = new Map<string, { pageId: string; payload: ImagePayload }>();
+  const pageMeta = new Map<string, PageMeta>();
   const templates = new Map<string, TemplateRecord>();
   for (const tpl of DEFAULT_TEMPLATES) {
     templates.set(tpl.id, { ...tpl });
@@ -1546,6 +1584,114 @@ export function createMemoryIpcAdapter(
       }
       return updatedCount;
     },
+
+    saveImage: async (pageId, mime, width, height, dataBase64) => {
+      const page = pages.get(pageId);
+      if (!page || page.deletedAt !== null) {
+        throw new Error(`Page not found: ${pageId}`);
+      }
+      if (!MEMORY_IMAGE_MIMES.includes(mime)) {
+        throw new Error(`unsupported image type: ${mime}`);
+      }
+      if (dataBase64.length * 0.75 > MAX_IMAGE_BYTES) {
+        throw new Error('image is larger than 20 MB');
+      }
+      const id = ulid();
+      images.set(id, {
+        pageId,
+        payload: { mime, width, height, dataBase64 },
+      });
+      return id;
+    },
+
+    getImage: async (id) => {
+      const stored = images.get(id);
+      if (!stored) {
+        throw new Error(`Image not found: ${id}`);
+      }
+      return { ...stored.payload };
+    },
+
+    duplicatePage: async (id) => {
+      const source = pages.get(id);
+      if (!source || source.deletedAt !== null) {
+        throw new Error(`Page not found: ${id}`);
+      }
+      const newId = ulid();
+      let docJson = source.docJson;
+      const remap = (oldId: string): string => {
+        const fresh = ulid();
+        docJson = docJson.split(oldId).join(fresh);
+        return fresh;
+      };
+      const inkWords = source.inkWords.map((word) => ({
+        ...cloneInkWord(word),
+        id: remap(word.id),
+        pageId: newId,
+      }));
+      const sketches = source.sketches.map((sketch) => ({
+        ...cloneSketch(sketch),
+        id: remap(sketch.id),
+        pageId: newId,
+      }));
+      for (const [imageId, stored] of [...images.entries()]) {
+        if (stored.pageId === id) {
+          images.set(remap(imageId), { ...stored, pageId: newId });
+        }
+      }
+      let sortKey = `${source.sortKey}V`;
+      while (
+        [...pages.values()].some(
+          (page) =>
+            page.sectionId === source.sectionId && page.sortKey === sortKey,
+        )
+      ) {
+        sortKey += 'V';
+      }
+      const now = Date.now();
+      pages.set(newId, {
+        ...source,
+        id: newId,
+        title: `${source.title} (copy)`,
+        sortKey,
+        docJson,
+        rev: 0,
+        createdAt: now,
+        updatedAt: now,
+        inkWords,
+        sketches,
+      });
+      syncPageLinks(newId, docJson);
+      return newId;
+    },
+
+    listPageMeta: async () =>
+      [...pageMeta.values()].map((meta) => ({ ...meta })),
+
+    setPageStarred: async (id, starred) => {
+      const page = pages.get(id);
+      if (!page || page.deletedAt !== null) {
+        throw new Error(`Page not found: ${id}`);
+      }
+      const current = pageMeta.get(id);
+      pageMeta.set(id, { pageId: id, zoom: current?.zoom ?? null, starred });
+    },
+
+    setPageZoom: async (id, zoom) => {
+      const page = pages.get(id);
+      if (!page || page.deletedAt !== null) {
+        throw new Error(`Page not found: ${id}`);
+      }
+      if (!Number.isFinite(zoom) || zoom < 0.5 || zoom > 2) {
+        throw new Error('zoom must be between 0.5 and 2');
+      }
+      const current = pageMeta.get(id);
+      pageMeta.set(id, {
+        pageId: id,
+        starred: current?.starred ?? false,
+        zoom,
+      });
+    },
   };
 
   memoryAdapterControls.set(adapter, {
@@ -1783,6 +1929,36 @@ export function getRecognitionStatus(): Promise<RecognitionStatus> {
 
 export function triggerRecognitionNow(pageId?: string | null): Promise<number> {
   return getAdapter().triggerRecognitionNow(pageId);
+}
+
+export function saveImage(
+  pageId: string,
+  mime: string,
+  width: number,
+  height: number,
+  dataBase64: string,
+): Promise<string> {
+  return getAdapter().saveImage(pageId, mime, width, height, dataBase64);
+}
+
+export function getImage(id: string): Promise<ImagePayload> {
+  return getAdapter().getImage(id);
+}
+
+export function duplicatePage(id: string): Promise<string> {
+  return getAdapter().duplicatePage(id);
+}
+
+export function listPageMeta(): Promise<PageMeta[]> {
+  return getAdapter().listPageMeta();
+}
+
+export function setPageStarred(id: string, starred: boolean): Promise<void> {
+  return getAdapter().setPageStarred(id, starred);
+}
+
+export function setPageZoom(id: string, zoom: number): Promise<void> {
+  return getAdapter().setPageZoom(id, zoom);
 }
 
 export function setInMemoryRecognizedText(

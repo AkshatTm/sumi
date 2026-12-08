@@ -11,7 +11,9 @@ use crate::db::models::{NotebookNode, PageData};
 use crate::db::Database;
 use crate::error::BackendError;
 use crate::export::names::{encode_path_segment, sanitize_name, UniqueNames};
-use crate::export::render::{escape_html, render_page, Asset, Format, LinkMap};
+use crate::export::render::{
+    escape_html, render_page_with_images, Asset, ExportImage, Format, ImageMap, LinkMap,
+};
 
 const ASSET_DIR: &str = "assets";
 
@@ -29,7 +31,9 @@ details{margin:8px 0}\
 summary{font-weight:600}\
 .ink-word svg{vertical-align:middle}\
 .sketch-block svg{max-width:100%;height:auto}\
-hr{border:0;border-top:1px solid #cfcfca;margin:16px 0}";
+hr{border:0;border-top:1px solid #cfcfca;margin:16px 0}\
+img{max-width:100%;height:auto}\
+ul.todo{list-style:none;padding-left:0;margin:4px 0}";
 
 pub fn write_assets(dir: &Path, assets: &[Asset]) -> Result<(), BackendError> {
     if assets.is_empty() {
@@ -38,7 +42,7 @@ pub fn write_assets(dir: &Path, assets: &[Asset]) -> Result<(), BackendError> {
     let asset_dir = dir.join(ASSET_DIR);
     std::fs::create_dir_all(&asset_dir)?;
     for asset in assets {
-        std::fs::write(asset_dir.join(&asset.file_name), &asset.svg)?;
+        std::fs::write(asset_dir.join(&asset.file_name), &asset.data)?;
     }
     Ok(())
 }
@@ -51,6 +55,22 @@ fn require_dest(dest_dir: &str) -> Result<PathBuf, BackendError> {
         ));
     }
     Ok(PathBuf::from(trimmed))
+}
+
+pub fn page_images(db: &Database, page_id: &str) -> Result<ImageMap, BackendError> {
+    Ok(db
+        .list_page_images(page_id)?
+        .into_iter()
+        .map(|image| {
+            (
+                image.id,
+                ExportImage {
+                    mime: image.mime,
+                    data: image.data,
+                },
+            )
+        })
+        .collect())
 }
 
 pub fn page_title(page: &PageData) -> String {
@@ -68,7 +88,8 @@ pub fn export_page_markdown(
 ) -> Result<PathBuf, BackendError> {
     let dest = require_dest(dest_dir)?;
     let page = db.get_page(page_id.to_owned())?;
-    let rendered = render_page(&page, Format::Markdown, &LinkMap::new())?;
+    let images = page_images(db, page_id)?;
+    let rendered = render_page_with_images(&page, Format::Markdown, &LinkMap::new(), &images)?;
     std::fs::create_dir_all(&dest)?;
     let path = dest.join(format!("{}.md", sanitize_name(&page_title(&page))));
     std::fs::write(&path, rendered.body.trim_end().to_owned() + "\n")?;
@@ -145,7 +166,8 @@ pub fn export_notebook_markdown(
         let links = link_map_for(&plan, &section.dir_name);
         for planned in &section.pages {
             let page = db.get_page(planned.page_id.clone())?;
-            let rendered = render_page(&page, Format::Markdown, &links)?;
+            let images = page_images(db, &planned.page_id)?;
+            let rendered = render_page_with_images(&page, Format::Markdown, &links, &images)?;
             std::fs::write(
                 section_dir.join(&planned.file_name),
                 rendered.body.trim_end().to_owned() + "\n",
@@ -157,7 +179,14 @@ pub fn export_notebook_markdown(
 }
 
 pub fn build_page_html(page: &PageData) -> Result<String, BackendError> {
-    let rendered = render_page(page, Format::Html, &LinkMap::new())?;
+    build_page_html_with_images(page, &ImageMap::new())
+}
+
+pub fn build_page_html_with_images(
+    page: &PageData,
+    images: &ImageMap,
+) -> Result<String, BackendError> {
+    let rendered = render_page_with_images(page, Format::Html, &LinkMap::new(), images)?;
     Ok(format!(
         "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>{}</title>\n<style>{HTML_STYLE}</style>\n</head>\n<body>\n{}</body>\n</html>\n",
         escape_html(&page_title(page)),
@@ -172,7 +201,7 @@ pub fn export_page_html(
 ) -> Result<PathBuf, BackendError> {
     let dest = require_dest(dest_dir)?;
     let page = db.get_page(page_id.to_owned())?;
-    let html = build_page_html(&page)?;
+    let html = build_page_html_with_images(&page, &page_images(db, page_id)?)?;
     std::fs::create_dir_all(&dest)?;
     let path = dest.join(format!("{}.html", sanitize_name(&page_title(&page))));
     std::fs::write(&path, html)?;
