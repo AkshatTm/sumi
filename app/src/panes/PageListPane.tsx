@@ -74,6 +74,17 @@ export function PageListPane({ open }: PageListPaneProps) {
   const openMovePicker = usePageActionsStore((state) => state.openMovePicker);
   const closeMovePicker = usePageActionsStore((state) => state.closeMovePicker);
 
+  const moveTargets = movePicker
+    ? notebooks.flatMap((notebook) =>
+        notebook.sections
+          .filter(
+            (candidate) =>
+              !candidate.pages.some((page) => page.id === movePicker.pageId),
+          )
+          .map((section) => ({ notebookName: notebook.name, section })),
+      )
+    : [];
+
   const [menu, setMenu] = useState<PageMenu | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
@@ -348,17 +359,21 @@ export function PageListPane({ open }: PageListPaneProps) {
           y={movePicker.y}
           onClose={closeMovePicker}
         >
-          {notebooks.flatMap((notebook) =>
-            notebook.sections.map((candidate) => (
+          {moveTargets.length === 0 ? (
+            <p className="h-[32px] px-3 flex items-center text-[13px] text-[var(--text-muted)]">
+              No other sections
+            </p>
+          ) : (
+            moveTargets.map(({ notebookName, section: candidate }) => (
               <MenuItem
                 key={candidate.id}
-                label={`${notebook.name} / ${candidate.name}`}
+                label={`${notebookName} / ${candidate.name}`}
                 onSelect={() => {
                   closeMovePicker();
                   void movePageAndKeepOpen(movePicker.pageId, candidate.id);
                 }}
               />
-            )),
+            ))
           )}
         </ContextMenu>
       )}

@@ -119,7 +119,7 @@ export function TitleBar({ onBack, onForward }: TitleBarProps) {
       <span
         data-tauri-drag-region
         data-testid="titlebar-page-title"
-        className="shrink-0 max-w-[260px] truncate text-[12px] text-[var(--text-muted)]"
+        className="shrink-0 w-[260px] truncate text-[12px] text-[var(--text-muted)]"
       >
         {pageTitle ? `${pageTitle} - Sumi` : 'Sumi'}
       </span>

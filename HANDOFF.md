@@ -50,8 +50,9 @@ Spec: `docs/PRD.md` §8.12 (UX, PN, CB, TY, NZ, QL IDs). Reference screenshots `
 - Useful commands: `pnpm wasm`, `pnpm --filter sumi build`, `pnpm lint`, `pnpm test`, `cargo test -p sumi recognition_spike -- --nocapture`.
 - Failures that repeat three times go in `error.md` and `PROGRESS.md` Blockers.
 
-## Resume here (usage limit hit, 2026-12-08)
+## Resume here (2026-12-09)
 
-- Branch `phase/p7-onenote-ux`: P7 waves 1 and 2 committed (`c4cd45d`), logo/icons (`be4136e`), CI recognition-spike guard (`3bac8b3`), release docs committed with this note. All local checks were green at `c4cd45d` (Vitest 155/155, all Rust suites).
-- Uncommitted, possibly unfinished subagent work in the tree: release config (`tauri.conf.json` bundle → NSIS, version 1.0.0, `src-tauri/installer/**`, `.github/workflows/release.yml`) and first-run welcome tour (`app/src/onboarding/**`, `help.welcome` `Ctrl+Alt+/`). Verify with `pnpm lint`, `pnpm test`, `pnpm build` before committing; `WelcomeTour.tsx:285` had a biome a11y error.
-- Not done: visual review of every screen in Chrome (`pnpm --filter sumi dev`, http://localhost:1420) with fixes; merge to `main`, tag `p7-done` and `v1.0.0` (pushing the tag runs the release workflow and publishes the installer); confirm the README name (LICENSE says "Akshat Tomar") and installer path.
+- P7 is complete on `phase/p7-onenote-ux`: the Chrome visual review was done and its fixes committed (see `PROGRESS.md` → Decisions, 2026-12-09). `pnpm lint`, `pnpm test` and `pnpm build` all pass.
+- Installer: `target/release/bundle/nsis/Sumi_1.0.0_x64-setup.exe` (8.74 MiB).
+- After renaming the root folder, run `cargo clean -p ink-core -p sumi` once: cached test binaries keep the old path.
+- Still to do by the owner: decide the author name ("Akshat Tomar" in `LICENSE`/README vs "Akshat" in the installer), push tag `v1.0.0` to publish the GitHub Release, run the installer once (finish page, shortcuts), and the `PENDING` human checks H1–H24.

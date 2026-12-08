@@ -262,6 +262,41 @@ export function CodeBlockView({
   }, []);
 
   useEffect(() => {
+    const focusWhenSelectionEntersBlock = () => {
+      const cmView = cmViewRef.current;
+      const {
+        editor: pmEditor,
+        node: pmNode,
+        getPos: pmGetPos,
+      } = latestRef.current;
+      const pos = pmGetPos();
+      if (!cmView || cmView.hasFocus || typeof pos !== 'number') {
+        return;
+      }
+      const focusDropped =
+        document.activeElement === null ||
+        document.activeElement === document.body;
+      if (!pmEditor.view.hasFocus() && !focusDropped) {
+        return;
+      }
+      const { from } = pmEditor.state.selection;
+      const contentStart = pos + 1;
+      const contentEnd = pos + pmNode.nodeSize - 1;
+      if (from < contentStart || from > contentEnd) {
+        return;
+      }
+      const offset = Math.min(from - contentStart, cmView.state.doc.length);
+      cmView.dispatch({ selection: { anchor: offset } });
+      cmView.focus();
+    };
+    editor.on('selectionUpdate', focusWhenSelectionEntersBlock);
+    focusWhenSelectionEntersBlock();
+    return () => {
+      editor.off('selectionUpdate', focusWhenSelectionEntersBlock);
+    };
+  }, [editor]);
+
+  useEffect(() => {
     const view = cmViewRef.current;
     if (!view) {
       return;

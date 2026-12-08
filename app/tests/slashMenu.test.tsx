@@ -167,6 +167,16 @@ describe('slash menu in the editor (CB-01)', () => {
     expect(editor.state.doc.textContent).toBe('');
   });
 
+  it('"/cpp" + Enter moves keyboard focus into the code editor', async () => {
+    const editor = await mount();
+    await typeSlash(editor, '/cpp');
+    pressKey(editor, 'Enter');
+    await waitFor(() => {
+      const active = document.activeElement;
+      expect(active?.closest('.cm-editor')).not.toBeNull();
+    });
+  });
+
   it('"/py" + Enter creates a python block and "/rs" a rust block', async () => {
     const editor = await mount();
     await typeSlash(editor, '/py');

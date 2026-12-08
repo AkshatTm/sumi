@@ -45,7 +45,7 @@ describe('RegisterPage and Phase 1 shell', () => {
     });
 
     const sheet = screen.getByTestId('register-page-sheet');
-    expect(sheet.style.width).toBe('100%');
+    expect(sheet.style.width).toBe('760px');
     expect(sheet.style.getPropertyValue('--rule-spacing')).toBe('28px');
     expect(screen.getByTestId('register-margin-line')).toBeTruthy();
 
@@ -323,6 +323,12 @@ describe('RegisterPage and Phase 1 shell', () => {
         'Checkpoint saved',
       );
     });
+    await waitFor(
+      () => {
+        expect(screen.queryByTestId('checkpoint-banner')).toBeNull();
+      },
+      { timeout: 4000 },
+    );
 
     const persisted = await getPage(secondId);
     const parsedDoc = JSON.parse(persisted.docJson) as {

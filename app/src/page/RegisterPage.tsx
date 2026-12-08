@@ -204,6 +204,9 @@ function getPageHoverColor(mode: EffectivePenMode): string {
   }
 }
 
+const CHECKPOINT_NOTICE_MS = 2500;
+const PAGE_SHEET_WIDTH_PX = 760;
+
 export function RegisterPage() {
   const activePage = usePageStore((state) => state.activePage);
   const saveStatus = usePageStore((state) => state.saveStatus);
@@ -216,6 +219,16 @@ export function RegisterPage() {
     (state) => state.dismissCheckpointNotice,
   );
   const clearSaveError = usePageStore((state) => state.clearSaveError);
+  useEffect(() => {
+    if (checkpointNotice === null) {
+      return;
+    }
+    const timer = window.setTimeout(
+      dismissCheckpointNotice,
+      CHECKPOINT_NOTICE_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [checkpointNotice, dismissCheckpointNotice]);
   const zoomReset = usePageStore((state) => state.zoomReset);
   const restoreBackup = usePageStore((state) => state.restoreBackup);
 
@@ -801,7 +814,7 @@ export function RegisterPage() {
               data-rule-style={ruleStyle}
               style={
                 {
-                  width: '100%',
+                  width: `${PAGE_SHEET_WIDTH_PX}px`,
                   transform: zoom === 1 ? undefined : `scale(${zoom})`,
                   transformOrigin: 'top center',
                   '--rule-spacing': `${ruleSpacing}px`,

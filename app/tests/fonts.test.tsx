@@ -24,8 +24,18 @@ import { NotebookSettings } from '../src/settings/NotebookSettings';
 function mockFontCheck(installed: boolean) {
   Object.defineProperty(document, 'fonts', {
     configurable: true,
-    value: { check: vi.fn(() => installed) },
+    value: { check: vi.fn(() => true) },
   });
+  const context = {
+    font: '',
+    measureText(this: { font: string }) {
+      const usesCandidate = this.font.includes('"');
+      return { width: installed && usesCandidate ? 120 : 100 };
+    },
+  };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+    context as never,
+  );
 }
 
 describe('Phase 7: fonts', () => {
@@ -36,6 +46,7 @@ describe('Phase 7: fonts', () => {
   afterEach(() => {
     cleanup();
     Reflect.deleteProperty(document, 'fonts');
+    vi.restoreAllMocks();
     document.documentElement.removeAttribute('style');
   });
 

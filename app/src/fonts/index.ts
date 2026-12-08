@@ -120,18 +120,38 @@ export const CODE_FONTS: readonly FontOption[] = [
   },
 ];
 
-export function isFontInstalled(name: string): boolean {
-  if (typeof document === 'undefined' || !document.fonts) {
-    return false;
-  }
-  if (typeof document.fonts.check !== 'function') {
-    return false;
+const FONT_PROBE_TEXT = 'mmmmmmmmmwwwwwwwiiiiilll0123456789';
+const FONT_PROBE_FALLBACKS = ['monospace', 'serif', 'sans-serif'] as const;
+
+function probeContext(): CanvasRenderingContext2D | null {
+  if (typeof document === 'undefined') {
+    return null;
   }
   try {
-    return document.fonts.check(`12px "${name}"`);
+    return document.createElement('canvas').getContext('2d');
   } catch {
+    return null;
+  }
+}
+
+function probeWidth(
+  context: CanvasRenderingContext2D,
+  fontStack: string,
+): number {
+  context.font = `72px ${fontStack}`;
+  return context.measureText(FONT_PROBE_TEXT).width;
+}
+
+export function isFontInstalled(name: string): boolean {
+  const context = probeContext();
+  if (!context) {
     return false;
   }
+  return FONT_PROBE_FALLBACKS.some(
+    (fallback) =>
+      probeWidth(context, `"${name}", ${fallback}`) !==
+      probeWidth(context, fallback),
+  );
 }
 
 export function availablePageFonts(): FontOption[] {
