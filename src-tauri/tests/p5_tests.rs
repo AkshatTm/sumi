@@ -534,6 +534,12 @@ fn strokes_from_fixture(fixture: &FixtureLine) -> Vec<Stroke> {
 
 #[test]
 fn recognition_spike() {
+    if std::env::var_os("CI").is_some() {
+        println!(
+            "recognition_spike skipped on CI runners without a live WinRT handwriting recognizer"
+        );
+        return;
+    }
     let (available, msg) = check_recognition_availability();
     println!("WinRT availability: available={available}, message={msg:?}");
 
