@@ -51,11 +51,12 @@ export function CommandPalette({
   const [search, setSearch] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
     if (listRef.current) {
       listRef.current.scrollTop = 0;
     }
-  }, [search]);
+  };
 
   if (open) {
     ensureCmdkJsdomShims();
@@ -145,7 +146,7 @@ export function CommandPalette({
           <div className="border-b border-[var(--line)] px-3 py-2">
             <Command.Input
               value={search}
-              onValueChange={setSearch}
+              onValueChange={handleSearchChange}
               data-testid="command-palette-input"
               autoFocus
               placeholder="Type a command…"
