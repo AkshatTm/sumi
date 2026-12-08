@@ -76,7 +76,7 @@ function FontSelect({
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
         style={{ fontFamily: selected?.stack }}
-        className="flex-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] px-2 py-1 text-[13px] text-[var(--text)]"
+        className="flex-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-page)] px-2 py-1 text-[13px] text-[var(--text)]"
       >
         {options.map((option) => (
           <option
@@ -222,7 +222,7 @@ export function NotebookSettings({
               ref={doneRef}
               type="button"
               onClick={onClose}
-              className="px-3 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] cursor-pointer"
+              className="px-3 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] cursor-pointer"
             >
               Done
             </button>

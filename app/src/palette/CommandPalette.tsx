@@ -117,7 +117,7 @@ export function CommandPalette({
                 <Command.Group
                   key={category}
                   heading={category}
-                  className="mb-1 last:mb-0 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:text-[var(--text-faint)]"
+                  className="mb-1 last:mb-0 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:text-[var(--text-faint)]"
                 >
                   {items.map((cmd) => {
                     const paletteEvalContext: CommandContext = {
@@ -142,12 +142,12 @@ export function CommandPalette({
                           onClose();
                           executeCommand(cmd.id, paletteEvalContext);
                         }}
-                        className="px-2.5 py-1.5 rounded-[6px] flex items-center justify-between gap-3 text-[13px] text-[var(--text)] cursor-pointer aria-selected:bg-[var(--bg-page)] aria-selected:text-[var(--accent)] aria-disabled:opacity-40 aria-disabled:cursor-not-allowed"
+                        className="px-2.5 py-1.5 rounded-[4px] flex items-center justify-between gap-3 text-[13px] text-[var(--text)] cursor-pointer aria-selected:bg-[var(--bg-selected)] aria-selected:text-[var(--text)] aria-disabled:opacity-40 aria-disabled:cursor-not-allowed"
                       >
                         <span className="truncate">{cmd.title}</span>
                         <kbd
                           style={{ fontFamily: 'var(--font-code)' }}
-                          className="shrink-0 px-1.5 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[11px] text-[var(--text-muted)]"
+                          className="shrink-0 px-1.5 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[12px] text-[var(--text-muted)]"
                         >
                           {cmd.shortcut}
                         </kbd>

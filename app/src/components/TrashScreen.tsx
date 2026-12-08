@@ -28,11 +28,11 @@ function formatDaysLeft(daysLeft: number): string {
 }
 
 const secondaryButton =
-  'shrink-0 px-2.5 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50 cursor-pointer';
+  'shrink-0 px-2.5 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50 cursor-pointer';
 const accentButton =
-  'shrink-0 px-2.5 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] hover:border-[var(--accent)] disabled:opacity-50 cursor-pointer';
+  'shrink-0 px-2.5 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] hover:border-[var(--accent)] disabled:opacity-50 cursor-pointer';
 const dangerButton =
-  'shrink-0 px-2.5 py-1 rounded-[6px] border border-[var(--ink-red)] bg-[var(--bg-raised)] text-[12px] text-[var(--ink-red)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer';
+  'shrink-0 px-2.5 py-1 rounded-[4px] border border-[var(--ink-red)] bg-[var(--bg-raised)] text-[12px] text-[var(--ink-red)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer';
 
 export function TrashScreen({ open, onClose, onRestored }: TrashScreenProps) {
   const loadTree = useTreeStore((state) => state.loadTree);
@@ -231,7 +231,7 @@ export function TrashScreen({ open, onClose, onRestored }: TrashScreenProps) {
                 <div
                   key={item.id}
                   data-testid={`trash-item-${item.id}`}
-                  className="px-2.5 py-2 rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] flex items-center justify-between gap-3"
+                  className="px-2.5 py-2 rounded-[4px] border border-[var(--line)] bg-[var(--bg-page)] flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0 flex flex-col gap-0.5">
                     <span className="text-[13px] text-[var(--text)] truncate">

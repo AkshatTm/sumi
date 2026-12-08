@@ -49,11 +49,13 @@
 .sumi-codeblock {
   position: relative;
   margin: calc(var(--rule-spacing) * 0.25) 0;
-  background-color: #1e1e1e;
+  background-color: var(--bg-code);
   border: 1px solid #5a5a5a;
   border-radius: 2px;
   overflow: hidden;
-  font-family: var(--font-code, "Cascadia Code", Consolas, monospace);
+  font-family: var(--font-code);
+  font-size: 13.5px;
+  line-height: 1.55;
 }
 
 .sumi-codeblock-header {
@@ -62,8 +64,9 @@
   gap: 6px;
   height: 28px;
   padding: 0 8px;
-  background-color: #3b3a39;
+  background-color: var(--bg-code-head);
   border-bottom: 1px solid #5a5a5a;
+  font-family: var(--font-ui);
   font-size: 12px;
 }
 
@@ -73,8 +76,8 @@
 
 .sumi-codeblock-lang,
 .sumi-codeblock-action {
-  height: 20px;
-  padding: 0 6px;
+  height: 22px;
+  padding: 0 8px;
   border: 0;
   border-radius: 4px;
   background: transparent;
@@ -96,7 +99,8 @@
 
 .sumi-codeblock-lang:focus-visible,
 .sumi-codeblock-action:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
 }
 
 .sumi-codeblock-lang option {
@@ -106,6 +110,17 @@
 
 .sumi-codeblock-body {
   overflow: hidden;
+}
+
+.sumi-codeblock .cm-editor,
+.sumi-codeblock .cm-scroller {
+  font-family: var(--font-code);
+}
+
+.sumi-codeblock .cm-content,
+.sumi-codeblock .cm-line {
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .sumi-slash-menu {
@@ -118,7 +133,7 @@
   background-color: var(--bg-raised);
   border: 1px solid var(--line);
   border-radius: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
 .sumi-slash-row {
@@ -142,7 +157,7 @@
   width: 22px;
   text-align: center;
   color: var(--text-muted);
-  font-family: var(--font-code, "Cascadia Code", Consolas, monospace);
+  font-family: var(--font-code);
   font-size: 11px;
 }
 
@@ -164,7 +179,7 @@
   border-radius: 6px;
   color: var(--text-muted);
   font-size: 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
 .sumi-codeblock-collapsed .cm-scroller {

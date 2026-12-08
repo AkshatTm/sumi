@@ -193,7 +193,7 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
           <h2 className="m-0 text-[14px] font-semibold text-[var(--text)]">
             Version History
           </h2>
-          <span className="text-[11px] text-[var(--text-faint)]">
+          <span className="text-[12px] text-[var(--text-faint)]">
             Up to 50 auto versions kept
           </span>
         </div>
@@ -212,14 +212,14 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
               }
             }}
             placeholder="Checkpoint name (optional)…"
-            className="flex-1 min-w-0 px-2.5 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)]"
+            className="flex-1 min-w-0 px-2.5 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)]"
           />
           <button
             type="button"
             data-testid="history-save-checkpoint-btn"
             disabled={busy || !activePageId}
             onClick={() => void handleSaveCheckpoint()}
-            className="shrink-0 px-3 py-1 rounded-[6px] border border-[var(--accent)] bg-[var(--bg-page)] text-[12px] text-[var(--accent)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer"
+            className="shrink-0 px-3 py-1 rounded-[4px] border border-[var(--accent)] bg-[var(--bg-page)] text-[12px] text-[var(--accent)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer"
           >
             Save checkpoint
           </button>
@@ -246,7 +246,7 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
                   key={ver.id}
                   data-testid={`history-version-${ver.id}`}
                   aria-current={selected ? 'true' : undefined}
-                  className={`px-2.5 py-2 rounded-[6px] border bg-[var(--bg-page)] flex items-center justify-between gap-3 ${
+                  className={`px-2.5 py-2 rounded-[4px] border bg-[var(--bg-page)] flex items-center justify-between gap-3 ${
                     selected ? 'border-[var(--accent)]' : 'border-[var(--line)]'
                   }`}
                 >
@@ -264,7 +264,7 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
                     </span>
                     <span
                       style={{ fontFamily: 'var(--font-code)' }}
-                      className="text-[11px] text-[var(--text-faint)]"
+                      className="text-[12px] text-[var(--text-faint)]"
                     >
                       rev {ver.rev} · {formatVersionTime(ver.createdAt)}
                     </span>
@@ -282,7 +282,7 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
                           event.stopPropagation();
                           void handleRestore(ver.id);
                         }}
-                        className="shrink-0 px-2.5 py-1 rounded-[6px] border border-[var(--accent)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer"
+                        className="shrink-0 px-2.5 py-1 rounded-[4px] border border-[var(--accent)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer"
                       >
                         Confirm
                       </button>
@@ -293,7 +293,7 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
                           event.stopPropagation();
                           setConfirmingId(null);
                         }}
-                        className="shrink-0 px-2.5 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] cursor-pointer"
+                        className="shrink-0 px-2.5 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] cursor-pointer"
                       >
                         Cancel
                       </button>
@@ -308,7 +308,7 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
                         setSelectedId(ver.id);
                         setConfirmingId(ver.id);
                       }}
-                      className="shrink-0 px-2.5 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] hover:border-[var(--accent)] disabled:opacity-50 cursor-pointer"
+                      className="shrink-0 px-2.5 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] hover:border-[var(--accent)] disabled:opacity-50 cursor-pointer"
                     >
                       Restore
                     </button>

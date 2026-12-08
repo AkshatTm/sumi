@@ -245,7 +245,7 @@ export function NotebookPane({ open }: NotebookPaneProps) {
             </span>
             <span
               aria-hidden="true"
-              className="text-[10px] text-[var(--text-muted)]"
+              className="text-[12px] text-[var(--text-muted)]"
             >
               ▾
             </span>
@@ -408,7 +408,7 @@ export function NotebookPane({ open }: NotebookPaneProps) {
         )}
       </div>
 
-      <div className="h-[24px] px-3 shrink-0 border-t border-[var(--line)] flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+      <div className="h-[28px] px-3 shrink-0 border-t border-[var(--line)] flex items-center justify-between gap-2 text-[12px] text-[var(--text-muted)]">
         <span
           data-testid="sidebar-save-status"
           style={{
@@ -427,7 +427,7 @@ export function NotebookPane({ open }: NotebookPaneProps) {
             data-testid="perf-hint-btn"
             title="Toggle performance overlay (Ctrl+Shift+F12)"
             onClick={togglePerfOverlay}
-            className="bg-transparent border-0 p-0 text-[10px] text-[var(--text-faint)] hover:text-[var(--text)]"
+            className="bg-transparent border-0 p-0 text-[12px] text-[var(--text-faint)] hover:text-[var(--text)]"
           >
             Perf
           </button>
@@ -436,7 +436,7 @@ export function NotebookPane({ open }: NotebookPaneProps) {
               type="button"
               data-testid="dev-p0-spike-toggle"
               onClick={toggleWorkspaceView}
-              className="px-1 rounded-[4px] border border-[var(--line)] text-[10px] text-[var(--accent)] hover:bg-[var(--bg-hover)]"
+              className="px-1 rounded-[4px] border border-[var(--line)] text-[12px] text-[var(--accent)] hover:bg-[var(--bg-hover)]"
             >
               P0 Spike
             </button>

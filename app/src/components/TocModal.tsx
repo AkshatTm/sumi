@@ -238,7 +238,7 @@ export function TocModal({ open, onClose }: TocModalProps) {
                       : 'transparent',
                     paddingLeft: item.level === 1 ? '10px' : '24px',
                   }}
-                  className="w-full pr-2.5 py-1.5 rounded-[6px] border-0 flex items-center justify-between gap-3 text-left cursor-pointer"
+                  className="w-full pr-2.5 py-1.5 rounded-[4px] border-0 flex items-center justify-between gap-3 text-left cursor-pointer"
                 >
                   <span
                     className={

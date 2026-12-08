@@ -37,9 +37,9 @@ interface PendingConflict {
 const FOCUSABLE =
   'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const BUTTON_CLASS =
-  'shrink-0 px-2.5 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] hover:border-[var(--accent)] cursor-pointer';
+  'shrink-0 px-2.5 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] hover:border-[var(--accent)] cursor-pointer';
 const INPUT_CLASS =
-  'w-24 px-2 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] focus:outline-none focus:border-[var(--accent)]';
+  'w-24 px-2 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] focus:outline-none focus:border-[var(--accent)]';
 
 function titleOf(commandId: string): string {
   return (
@@ -186,13 +186,13 @@ function KeyboardSection() {
         placeholder="Search shortcuts…"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        className="w-full px-2.5 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)]"
+        className="w-full px-2.5 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)]"
       />
       {conflict !== null ? (
         <div
           role="alert"
           data-testid="settings-conflict"
-          className="px-3 py-2 rounded-[6px] border border-[var(--accent)] bg-[var(--bg-page)] text-[12px] text-[var(--text)] flex flex-col gap-2"
+          className="px-3 py-2 rounded-[4px] border border-[var(--accent)] bg-[var(--bg-page)] text-[12px] text-[var(--text)] flex flex-col gap-2"
         >
           <span>
             {conflict.chord} is already used by {titleOf(conflict.conflictId)}.
@@ -232,7 +232,7 @@ function KeyboardSection() {
             <li
               key={cmd.id}
               data-testid={`settings-key-row-${cmd.id}`}
-              className="flex items-center justify-between gap-3 text-[13px] px-2 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)]"
+              className="flex items-center justify-between gap-3 text-[13px] px-2 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-page)]"
             >
               <span className="truncate text-[var(--text)]">{cmd.title}</span>
               <span className="flex items-center gap-2 shrink-0">
