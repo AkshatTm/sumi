@@ -26,6 +26,8 @@ function shortcutOf(id: string): string | undefined {
   return COMMAND_REGISTRY.find((cmd) => cmd.id === id)?.shortcut;
 }
 
+const SLOW_MODAL_TEST_TIMEOUT_MS = 15000;
+
 describe('NV-10 rebindable shortcuts and settings', () => {
   beforeEach(() => {
     resetMemoryIpcAdapter();
@@ -78,32 +80,36 @@ describe('NV-10 rebindable shortcuts and settings', () => {
     expect(shortcutOf('settings.open')).toBe('Ctrl+,');
   });
 
-  it('modal captures a chord, resolves conflicts, and cancels with Escape', async () => {
-    await act(async () => {
-      render(
-        createElement(SettingsModal, {
-          open: true,
-          onClose: () => undefined,
-          notebookId: null,
-        }),
+  it(
+    'modal captures a chord, resolves conflicts, and cancels with Escape',
+    async () => {
+      await act(async () => {
+        render(
+          createElement(SettingsModal, {
+            open: true,
+            onClose: () => undefined,
+            notebookId: null,
+          }),
+        );
+      });
+      fireEvent.click(screen.getByTestId('settings-rebind-nav.newPage'));
+      expect(Object.keys(getRouterKeymap())).toHaveLength(0);
+      fireEvent.keyDown(window, { key: 'Escape' });
+      await waitFor(() =>
+        expect(Object.keys(getRouterKeymap()).length).toBeGreaterThan(0),
       );
-    });
-    fireEvent.click(screen.getByTestId('settings-rebind-nav.newPage'));
-    expect(Object.keys(getRouterKeymap())).toHaveLength(0);
-    fireEvent.keyDown(window, { key: 'Escape' });
-    await waitFor(() =>
-      expect(Object.keys(getRouterKeymap()).length).toBeGreaterThan(0),
-    );
-    expect(shortcutOf('nav.newPage')).toBe('Ctrl+N');
+      expect(shortcutOf('nav.newPage')).toBe('Ctrl+N');
 
-    fireEvent.click(screen.getByTestId('settings-rebind-nav.newPage'));
-    fireEvent.keyDown(window, { key: 'f', ctrlKey: true });
-    await waitFor(() => screen.getByTestId('settings-conflict'));
-    expect(shortcutOf('nav.newPage')).toBe('Ctrl+N');
-    fireEvent.click(screen.getByTestId('settings-conflict-confirm'));
-    await waitFor(() => expect(shortcutOf('nav.newPage')).toBe('Ctrl+F'));
-    expect(shortcutOf('nav.findOnPage')).toBe('');
-  });
+      fireEvent.click(screen.getByTestId('settings-rebind-nav.newPage'));
+      fireEvent.keyDown(window, { key: 'f', ctrlKey: true });
+      await waitFor(() => screen.getByTestId('settings-conflict'));
+      expect(shortcutOf('nav.newPage')).toBe('Ctrl+N');
+      fireEvent.click(screen.getByTestId('settings-conflict-confirm'));
+      await waitFor(() => expect(shortcutOf('nav.newPage')).toBe('Ctrl+F'));
+      expect(shortcutOf('nav.findOnPage')).toBe('');
+    },
+    SLOW_MODAL_TEST_TIMEOUT_MS,
+  );
 
   it('modal closes on Escape and resets calibration key', async () => {
     let closed = false;

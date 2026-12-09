@@ -4,7 +4,7 @@ All notable changes to Sumi are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - 2026-12-08
+## [1.0.0] - 2026-12-09
 
 First release.
 
@@ -18,13 +18,25 @@ First release.
 - **P5, find everything.** FTS5 search over titles, text, code, callouts and recognized handwriting with a callout-kind filter. Background handwriting recognition with the offline Windows ink recognizer. Quick switcher, search modal, find on page, table of contents, page links with backlinks, and version history with periodic checkpoints.
 - **P6, polish and export.** Export to Markdown with SVG assets (page or notebook, one folder per section), standalone HTML and WebView2 PDF for pages. Settings screen with key rebinding and conflict detection, trash screen, and history screen with keyboard navigation and restore confirmation.
 - **P7, OneNote-style UX.** Three-pane layout with coloured sections, custom title bar with Mica where available, page header, per-page rule styles (Wide, College, Grid, None), Inter UI font and per-notebook page and code fonts. Slash menu, VS Code Dark+ code boxes with a header, paste-as-code prompt, three pens (Pen, Red pen, Highlighter), pen bar, Write and Hand modes, and normalization that keeps ink inside the rules. Back and forward history, recent pages, duplicate, move and star pages, image paste, to-dos, per-page zoom, first-run empty state, a "Saved" indicator, and a design and accessibility pass with reduced-motion support. Sumi logo and app icon set, and a six-step welcome tour (`Ctrl+Alt+/`).
-- Continuous integration on Windows: build, lint (Biome, clippy with warnings denied, rustfmt) and tests.
+- Continuous integration on Windows: build, lint (Biome, clippy with warnings denied, rustfmt) and tests. A release workflow builds the NSIS installer when a `v*` tag is pushed.
+
+### Fixed before release
+
+Found during a visual review of every screen:
+
+- Code blocks created from the slash menu now get keyboard focus, so you can type straight away.
+- The command palette ranks the best title match first and opens scrolled to the top.
+- **Move Page to Section** works from the keyboard and while the page list is collapsed, and no longer lists the page's own section.
+- SF Pro Display is only offered when it is actually installed.
+- The page is a centered 760 px sheet again instead of filling the whole pane.
+- The "Checkpoint saved" notice clears itself after a moment.
+- The title-bar search box no longer shifts when the page title changes.
 
 ### Known issues
 
 - Checks that need the real HUION HS64 pen or a human eye are still `PENDING` (`H1` to `H24` in `PROGRESS.md`): pen detection and barrel button, latency, real-handwriting normalization, Hand mode, live handwriting search, PDF and Obsidian export, key rebinding, trash and history screens, image paste, fonts, Mica title bar.
-- PDF export is only verifiable in the running app. Notebook PDF export is not built.
-- Parked: image drag-and-drop, keyboard-only move-to-section picker, content preview in version history, `#include` colouring in code boxes.
+- PDF export is for single pages; export notebooks as Markdown.
+- Not yet: image drag-and-drop, `#include` colouring in code boxes, friendlier key names in shortcut labels (`Alt+ArrowLeft` instead of `Alt+←`).
 - The Windows installer is not code-signed; SmartScreen shows a warning on first run.
 
 [1.0.0]: https://github.com/AkshatTm/sumi/releases/tag/v1.0.0

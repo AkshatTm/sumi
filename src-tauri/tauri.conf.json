@@ -30,8 +30,8 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "publisher": "Akshat",
-    "copyright": "© 2026 Akshat. MIT License.",
+    "publisher": "Akshat Tomar",
+    "copyright": "© 2026 Akshat Tomar. MIT License.",
     "category": "Productivity",
     "shortDescription": "Sumi, a pen-first notebook for Windows.",
     "longDescription": "Sumi is an offline, pen-first notebook for Windows. Write with a pen, type with the keyboard, and keep every note on your own machine.",

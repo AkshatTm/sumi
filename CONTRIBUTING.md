@@ -25,6 +25,8 @@ Useful commands:
 
 On PowerShell 5.1, chain commands with `;` rather than `&&`.
 
+If you move or rename the repository folder, run `cargo clean -p ink-core -p sumi` once. Cached test binaries keep the old path and the fixture tests will fail until they are rebuilt.
+
 ## Read first
 
 1. [`docs/PRD.md`](docs/PRD.md): what to build, with requirement IDs such as `WS-06`.

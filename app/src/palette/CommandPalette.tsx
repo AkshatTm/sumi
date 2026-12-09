@@ -1,5 +1,5 @@
 import { Command } from 'cmdk';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   COMMAND_CATEGORIES,
   COMMAND_REGISTRY,
@@ -49,6 +49,14 @@ export function CommandPalette({
   commandContext,
 }: CommandPaletteProps) {
   const [search, setSearch] = useState('');
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    if (listRef.current) {
+      listRef.current.scrollTop = 0;
+    }
+  };
 
   if (open) {
     ensureCmdkJsdomShims();
@@ -138,7 +146,7 @@ export function CommandPalette({
           <div className="border-b border-[var(--line)] px-3 py-2">
             <Command.Input
               value={search}
-              onValueChange={setSearch}
+              onValueChange={handleSearchChange}
               data-testid="command-palette-input"
               autoFocus
               placeholder="Type a command…"
@@ -147,6 +155,7 @@ export function CommandPalette({
           </div>
 
           <Command.List
+            ref={listRef}
             data-testid="command-palette-list"
             className="max-h-[360px] overflow-y-auto p-1.5"
           >
