@@ -8,6 +8,7 @@ export interface SyntheticPointerInit {
   altKey?: boolean;
   ctrlKey?: boolean;
   shiftKey?: boolean;
+  detail?: number;
   bubbles?: boolean;
   cancelable?: boolean;
   coalescedEvents?: PointerEvent[];
@@ -20,7 +21,10 @@ export function createSyntheticPointerEvent(
     | 'pointermove'
     | 'pointerup'
     | 'pointercancel'
-    | 'contextmenu',
+    | 'contextmenu'
+    | 'click'
+    | 'auxclick'
+    | 'dblclick',
   init: SyntheticPointerInit,
 ): PointerEvent {
   const eventInit: MouseEventInit = {
@@ -33,6 +37,7 @@ export function createSyntheticPointerEvent(
     altKey: init.altKey ?? false,
     ctrlKey: init.ctrlKey ?? false,
     shiftKey: init.shiftKey ?? false,
+    detail: init.detail ?? 1,
   };
 
   const event = new MouseEvent(type, eventInit) as unknown as PointerEvent;

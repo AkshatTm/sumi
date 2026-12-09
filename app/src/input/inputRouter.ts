@@ -269,6 +269,18 @@ function resolvePenAction(
   return 'suppressed';
 }
 
+const RECENT_PEN_INPUT_MS = 1000;
+const PEN_CLICK_EVENTS = ['click', 'auxclick', 'dblclick'] as const;
+
+function pointerTypeOf(event: MouseEvent): string {
+  if (!('pointerType' in event)) {
+    return '';
+  }
+  return String(
+    (event as unknown as { pointerType?: unknown }).pointerType ?? '',
+  );
+}
+
 export function classifyPointerEvent(
   event: ClassificationInput,
   state: ClassificationState,
@@ -388,6 +400,9 @@ export class InputRouter {
       this.handleContextMenu,
       true,
     );
+    for (const type of PEN_CLICK_EVENTS) {
+      this.targetWindow.addEventListener(type, this.handlePenClick, true);
+    }
     this.targetWindow.addEventListener('keydown', this.handleKeyDown, true);
     this.targetWindow.addEventListener('keyup', this.handleKeyUp, true);
     this.targetWindow.addEventListener('wheel', this.handleWheel, {
@@ -405,6 +420,9 @@ export class InputRouter {
     this.clearCtrlHoldTimer();
     this.clearPendingChord();
     this.setCheatSheetVisible(false);
+    for (const type of PEN_CLICK_EVENTS) {
+      this.targetWindow.removeEventListener(type, this.handlePenClick, true);
+    }
     this.targetWindow.removeEventListener(
       'pointerdown',
       this.handlePointer,
@@ -808,24 +826,36 @@ export class InputRouter {
     }
   }
 
+  private recentPenInput(): boolean {
+    return (
+      this.activePointerId !== null ||
+      (this.lastInputWasPen &&
+        performance.now() - this.lastPenTimestamp < RECENT_PEN_INPUT_MS)
+    );
+  }
+
   private readonly handleContextMenu = (event: MouseEvent): void => {
-    const pointerType =
-      'pointerType' in event
-        ? String(
-            (event as unknown as { pointerType?: unknown }).pointerType ?? '',
-          )
-        : '';
+    const pointerType = pointerTypeOf(event);
     const isPenContext =
-      pointerType === 'pen' ||
-      (pointerType === '' &&
-        (this.activePointerId !== null ||
-          (this.lastInputWasPen &&
-            performance.now() - this.lastPenTimestamp < 1000)));
+      pointerType === 'pen' || (pointerType === '' && this.recentPenInput());
 
     if (isPenContext) {
       event.preventDefault();
       event.stopPropagation();
     }
+  };
+
+  private readonly handlePenClick = (event: MouseEvent): void => {
+    const pointerType = pointerTypeOf(event);
+    const keyboardActivated = pointerType === '' && event.detail === 0;
+    const fromPen =
+      pointerType === 'pen' ||
+      (pointerType === '' && !keyboardActivated && this.recentPenInput());
+    if (!fromPen || this.isHandMode()) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
   };
 
   private dispatchLegacyCallback(commandId: string): boolean {
