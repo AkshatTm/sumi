@@ -57,7 +57,7 @@ Everything stays in a single SQLite file on your own disk. Sumi never goes onlin
 
 ## Install
 
-1. Download `Sumi_1.0.0_x64-setup.exe` from the [latest release](https://github.com/AkshatTm/sumi/releases/latest).
+1. Download `Sumi_1.0.1_x64-setup.exe` from the [latest release](https://github.com/AkshatTm/sumi/releases/latest).
 2. Run it. It installs for your user account only, so no admin rights are needed.
 
 The installer isn't code-signed yet, so Windows SmartScreen will probably warn you. Click **More info**, then **Run anyway**.
