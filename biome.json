@@ -15,7 +15,9 @@
       "!dist",
       "!app/dist",
       "!app/src/wasm",
-      "!crates/ink-core/fixtures"
+      "!crates/ink-core/fixtures",
+      "!.agents/skills",
+      "!skills-lock.json"
     ]
   },
   "formatter": {
