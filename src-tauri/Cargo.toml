@@ -1,6 +1,6 @@
 [package]
 name = "sumi"
-version = "1.0.1"
+version = "1.1.0"
 description = "Sumi, a pen-first offline notebook for Windows"
 edition = "2021"
 

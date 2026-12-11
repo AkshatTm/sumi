@@ -683,7 +683,7 @@ export function RegisterPage() {
         className="h-[44px] shrink-0 px-4 flex items-center justify-end gap-2.5 text-[12px] text-[var(--text-muted)] bg-[var(--bg-app)]"
       >
         {activePage !== null && activeNotebook !== null && (
-          <label className="flex items-center gap-1.5">
+          <label className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
             <span className="text-[var(--text-faint)]">Rule</span>
             <select
               data-testid="rule-spacing-select"
@@ -695,7 +695,7 @@ export function RegisterPage() {
                   void setNotebookRuleSpacing(activeNotebook.id, next);
                 }
               }}
-              className="h-[28px] px-2 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-raised)] text-[12px] tabular-nums text-[var(--text-muted)] hover:text-[var(--text)] transition-colors duration-[140ms] cursor-pointer"
+              className="h-[28px] px-2 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-raised)] text-[12px] whitespace-nowrap shrink-0 tabular-nums text-[var(--text-muted)] hover:text-[var(--text)] transition-colors duration-[140ms] cursor-pointer"
             >
               {RULE_SPACING_OPTIONS.map((spacing) => (
                 <option key={spacing} value={spacing}>
@@ -745,7 +745,7 @@ export function RegisterPage() {
           ref={viewportRef}
           data-testid="register-scroll-viewport"
           style={{ touchAction: 'auto' }}
-          className="relative flex-1 min-h-0 overflow-auto py-6 px-6 flex justify-center items-start"
+          className="relative flex-1 min-h-0 overflow-auto py-4 px-6"
         >
           <svg
             ref={lassoSvgRef}
@@ -777,7 +777,7 @@ export function RegisterPage() {
           />
 
           {activePage === null ? (
-            <div className="mt-24 flex flex-col items-center">
+            <div className="mt-24 mx-auto flex flex-col items-center">
               <div
                 data-testid="empty-page-state"
                 className="text-[14px] text-[var(--text-muted)] text-center"
@@ -800,7 +800,7 @@ export function RegisterPage() {
                   '--rule-spacing': `${ruleSpacing}px`,
                 } as React.CSSProperties
               }
-              className="relative shrink-0 bg-[var(--bg-page)] border border-[var(--line)] rounded-[4px] pl-[84px] pr-[36px] pt-7 pb-12"
+              className="relative mx-auto bg-[var(--bg-page)] border border-[var(--line)] rounded-[4px] pl-[84px] pr-[36px] pt-6 pb-10"
             >
               <div
                 data-testid="register-margin-line"

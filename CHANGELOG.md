@@ -4,6 +4,25 @@ All notable changes to Sumi are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-11
+
+### Added
+
+- **Sumi Atelier UI/UX redesign (P8).** Unified dark palette across Obsidian Shell (`#0F1013`), Graphite Shelf (`#16181D`), Dark Rag Paper (`#1B1D22`), Elevated Slate (`#22252C`), Warm Washi Ink (`#ECEAE4`), and Refined Iris (`#9D86F0`) accent, powered by Meta's `@astryxdesign/core` `<Theme>` and bespoke SVG icons.
+- Editorial `Source Serif 4` display page titles (respecting per-notebook font overrides), `Inter Variable` with `tabular-nums`, and aligned IDE code box headers with animated Copy feedback.
+- Floating Tactile Pen Dock with custom nib, highlighter, eraser, and hand icons replacing radio dots; single-pill Callout header with opaque paper tint eliminating rule bleed.
+- Recessed "Ink Desk" bottom Writing Strip with imperative commit pulse and smooth 140–200 ms GPU-composited micro-transitions respecting `prefers-reduced-motion`.
+- **Multi-page notebook PDF export (`DB-07`)** via `export_notebook_pdf` and `ExportDialog`.
+- **Version history content preview (`DB-04`)** in `HistoryModal` (`Ctrl+H`) via `get_version_snapshot`.
+- **Image drag-and-drop (`QL-01`)** onto the page persisted to SQLite `images` BLOB storage.
+- **`#include` / preprocessor purple highlighting (`CB-03`)** in CodeMirror 6 via `@lezer/highlight`.
+- **Friendly shortcut labels** (`Alt+←`, `Esc`, `⌫`, `↵`) and tighter Command Palette fuzzy ranking (`NV-04`).
+
+### Fixed
+
+- Fixed bare input focus outlines (`CommandPalette`, `PageHeader`, `HistoryModal`), narrow-viewport (`1000×700`) sheet left-edge clipping and `Rule` dropdown wrapping, `EmptyStatePanel` fold visibility at `1400×900`, and faint-text contrast (`>= 4.5:1`).
+- Removed unused legacy `Sidebar.tsx`.
+
 ## [1.0.1] - 2026-12-09
 
 ### Fixed
@@ -45,5 +64,6 @@ Found during a visual review of every screen:
 - Not yet: image drag-and-drop, `#include` colouring in code boxes, friendlier key names in shortcut labels (`Alt+ArrowLeft` instead of `Alt+←`).
 - The Windows installer is not code-signed; SmartScreen shows a warning on first run.
 
+[1.1.0]: https://github.com/AkshatTm/sumi/releases/tag/v1.1.0
 [1.0.1]: https://github.com/AkshatTm/sumi/releases/tag/v1.0.1
 [1.0.0]: https://github.com/AkshatTm/sumi/releases/tag/v1.0.0

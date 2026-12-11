@@ -492,7 +492,7 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
             }
           }}
           placeholder="Checkpoint name (optional)…"
-          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)]"
+          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus-visible:outline-none focus:border-[var(--accent)]"
         />
         <button
           type="button"

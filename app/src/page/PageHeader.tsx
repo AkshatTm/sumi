@@ -47,7 +47,7 @@ export function PageHeader() {
           fontFamily:
             'var(--font-page-display, var(--font-page, var(--font-ui)))',
         }}
-        className="w-full bg-transparent border-0 p-0 text-[32px] leading-[1.2] font-medium tracking-[-0.02em] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none"
+        className="w-full bg-transparent border-0 p-0 text-[32px] leading-[1.2] font-medium tracking-[-0.02em] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus-visible:outline-none"
       />
       <div
         data-testid="page-title-underline"

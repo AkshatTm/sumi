@@ -1,6 +1,6 @@
 .sumi-editor .ProseMirror {
   outline: none;
-  min-height: calc(var(--rule-spacing) * 6);
+  min-height: calc(var(--rule-spacing) * 2);
   padding: 0;
   margin: 0;
   color: var(--text);
