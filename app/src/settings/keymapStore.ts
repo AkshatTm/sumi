@@ -167,6 +167,32 @@ export async function resetAllBindings(): Promise<void> {
 
 const MODIFIER_KEYS = new Set(['Control', 'Shift', 'Alt', 'Meta']);
 
+const KEY_LABEL_MAP: Readonly<Record<string, string>> = {
+  arrowleft: '←',
+  arrowright: '→',
+  arrowup: '↑',
+  arrowdown: '↓',
+  escape: 'Esc',
+  backspace: '⌫',
+  delete: 'Del',
+  enter: '↵',
+};
+
+function formatShortcutToken(token: string): string {
+  return KEY_LABEL_MAP[token.toLowerCase()] ?? token;
+}
+
+export function formatShortcutLabel(chord: string): string {
+  const trimmed = chord.trim();
+  if (trimmed.length === 0) {
+    return '';
+  }
+  return trimmed
+    .split(/\s+/)
+    .map((step) => step.split('+').map(formatShortcutToken).join('+'))
+    .join(' ');
+}
+
 export function chordFromEvent(event: KeyboardEvent): string | null {
   if (MODIFIER_KEYS.has(event.key) || event.key === ' ') {
     return null;

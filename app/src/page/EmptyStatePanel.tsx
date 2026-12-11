@@ -1,6 +1,6 @@
 import { useEffect, useReducer } from 'react';
 import { getCommandById } from '../app/commands';
-import { subscribeKeymap } from '../settings/keymapStore';
+import { formatShortcutLabel, subscribeKeymap } from '../settings/keymapStore';
 import { usePageStore } from '../stores/pageStore';
 import { isDocEmpty, useEmptyStateStore } from './emptyStateStore';
 
@@ -96,7 +96,7 @@ export function EmptyStatePanel() {
               style={{ fontFamily: 'var(--font-code)' }}
               className="text-[12px] text-[var(--text)]"
             >
-              {chordFor(row)}
+              {formatShortcutLabel(chordFor(row))}
             </kbd>
           </li>
         ))}

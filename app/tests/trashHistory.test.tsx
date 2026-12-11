@@ -165,7 +165,40 @@ describe('Phase 6: HistoryModal', () => {
     const sec = await createSection(nb, 'Main');
     const pageId = await createPage(sec, 'History page');
     await usePageStore.getState().openPage(pageId);
+    usePageStore.getState().updateDocJson(
+      JSON.stringify({
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { id: 'p1', level: 1 },
+            content: [{ type: 'text', text: 'First snapshot body' }],
+          },
+        ],
+      }),
+      [],
+    );
+    await usePageStore.getState().flushSave();
     await usePageStore.getState().createCheckpoint('First');
+    usePageStore.getState().updateDocJson(
+      JSON.stringify({
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { id: 'p2', level: 2 },
+            content: [{ type: 'text', text: 'Second snapshot body' }],
+          },
+          {
+            type: 'codeBlock',
+            attrs: { id: 'c1', language: 'cpp' },
+            content: [{ type: 'text', text: 'int main() {}' }],
+          },
+        ],
+      }),
+      [],
+    );
+    await usePageStore.getState().flushSave();
     await usePageStore.getState().createCheckpoint('Second');
     return pageId;
   }
@@ -240,5 +273,31 @@ describe('Phase 6: HistoryModal', () => {
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('DB-04: renders snapshot content preview and updates on ArrowDown', async () => {
+    await openPageWithVersions();
+    const onClose = vi.fn();
+    await act(async () => {
+      render(createElement(HistoryModal, { open: true, onClose }));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('history-preview').textContent).toContain(
+        'Second snapshot body',
+      );
+    });
+    const preview = screen.getByTestId('history-preview');
+    expect(preview.textContent).toContain('History page');
+    expect(preview.textContent).toContain('int main() {}');
+    expect(preview.textContent).toContain('0 ink');
+
+    fireEvent.keyDown(screen.getByTestId('history-modal'), {
+      key: 'ArrowDown',
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('history-preview').textContent).toContain(
+        'First snapshot body',
+      );
+    });
   });
 });

@@ -5,6 +5,7 @@ import {
   type ExportFormat,
   type ExportScope,
   exportNotebookMarkdown,
+  exportNotebookPdf,
   exportPageMarkdown,
   exportPagePdf,
 } from '../ipc/exportClient';
@@ -41,10 +42,8 @@ export function ExportDialog({
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const pdfOnlyPages = format === 'pdf';
-  const effectiveScope: ExportScope = pdfOnlyPages ? 'page' : scope;
   const targetAvailable =
-    effectiveScope === 'page' ? pageId !== null : notebookId !== null;
+    scope === 'page' ? pageId !== null : notebookId !== null;
 
   useEffect(() => {
     if (!open) {
@@ -100,9 +99,11 @@ export function ExportDialog({
     setError(null);
     setResultPath(null);
     try {
-      if (format === 'pdf' && pageId !== null) {
+      if (format === 'pdf' && scope === 'notebook' && notebookId !== null) {
+        setResultPath(await exportNotebookPdf(notebookId, target));
+      } else if (format === 'pdf' && pageId !== null) {
         setResultPath(await exportPagePdf(pageId, target));
-      } else if (effectiveScope === 'notebook' && notebookId !== null) {
+      } else if (scope === 'notebook' && notebookId !== null) {
         setResultPath(await exportNotebookMarkdown(notebookId, target));
       } else if (pageId !== null) {
         setResultPath(await exportPageMarkdown(pageId, target));
@@ -142,7 +143,7 @@ export function ExportDialog({
           <h2 className="m-0 text-[14px] font-semibold text-[var(--text)]">
             Export
           </h2>
-          <span className="text-[11px] text-[var(--text-faint)]">
+          <span className="text-[12px] text-[var(--text-faint)]">
             Markdown + SVG, or PDF
           </span>
         </div>
@@ -181,28 +182,23 @@ export function ExportDialog({
             <button
               type="button"
               data-testid="export-scope-page"
-              aria-pressed={effectiveScope === 'page'}
+              aria-pressed={scope === 'page'}
               disabled={pageId === null}
               onClick={() => setScope('page')}
-              className={choiceClass(effectiveScope === 'page')}
+              className={choiceClass(scope === 'page')}
             >
               This page
             </button>
             <button
               type="button"
               data-testid="export-scope-notebook"
-              aria-pressed={effectiveScope === 'notebook'}
-              disabled={notebookId === null || pdfOnlyPages}
+              aria-pressed={scope === 'notebook'}
+              disabled={notebookId === null}
               onClick={() => setScope('notebook')}
-              className={choiceClass(effectiveScope === 'notebook')}
+              className={choiceClass(scope === 'notebook')}
             >
               Whole notebook
             </button>
-            {pdfOnlyPages ? (
-              <span className="text-[11px] text-[var(--text-faint)]">
-                PDF exports one page
-              </span>
-            ) : null}
           </fieldset>
 
           <div className="flex items-center gap-2">

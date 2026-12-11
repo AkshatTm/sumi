@@ -13,6 +13,7 @@ import {
 import { go } from '@codemirror/legacy-modes/mode/go';
 import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
+import { tags } from '@lezer/highlight';
 import { TextSelection } from '@tiptap/pm/state';
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
 import { vscodeDarkInit, vscodeDarkStyle } from '@uiw/codemirror-theme-vscode';
@@ -60,6 +61,10 @@ const sumiCodeTheme = [
             },
           ]
         : []),
+      {
+        tag: [tags.processingInstruction, tags.meta, tags.macroName],
+        color: '#c586c0',
+      },
     ],
   }),
   EditorView.lineWrapping,

@@ -1,4 +1,5 @@
 import { COMMAND_CATEGORIES, COMMAND_REGISTRY } from '../app/commands';
+import { formatShortcutLabel } from '../settings/keymapStore';
 
 export interface CheatSheetProps {
   open: boolean;
@@ -59,7 +60,7 @@ export function CheatSheet({ open }: CheatSheetProps) {
                         style={{ fontFamily: 'var(--font-code)' }}
                         className="shrink-0 px-1.5 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[11px] text-[var(--accent)]"
                       >
-                        {cmd.shortcut}
+                        {formatShortcutLabel(cmd.shortcut)}
                       </kbd>
                     </li>
                   ))}

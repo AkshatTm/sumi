@@ -141,6 +141,20 @@ pub struct PageVersionSummary {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PageVersionSnapshot {
+    pub id: i64,
+    pub page_id: String,
+    pub rev: i64,
+    pub label: Option<String>,
+    pub created_at: i64,
+    pub title: String,
+    pub doc_json: String,
+    pub ink_word_count: usize,
+    pub sketch_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DbStatus {
     pub db_path: String,
     pub integrity_ok: bool,

@@ -12,6 +12,7 @@ import { SettingsModal } from '../src/components/SettingsModal';
 import { getSettings, resetMemoryIpcAdapter } from '../src/ipc/client';
 import { CheatSheet } from '../src/palette/CheatSheet';
 import {
+  formatShortcutLabel,
   getEffectiveKeymap,
   getRouterKeymap,
   KeymapConflictError,
@@ -136,5 +137,26 @@ describe('NV-10 rebindable shortcuts and settings', () => {
       key: 'Escape',
     });
     expect(closed).toBe(true);
+  });
+
+  it('formats friendly shortcut labels without changing canonical chords', () => {
+    expect(formatShortcutLabel('')).toBe('');
+    expect(formatShortcutLabel('Alt+ArrowLeft')).toBe('Alt+←');
+    expect(formatShortcutLabel('Alt+ArrowRight')).toBe('Alt+→');
+    expect(formatShortcutLabel('Alt+ArrowUp')).toBe('Alt+↑');
+    expect(formatShortcutLabel('Alt+ArrowDown')).toBe('Alt+↓');
+    expect(formatShortcutLabel('Escape')).toBe('Esc');
+    expect(formatShortcutLabel('Ctrl+Backspace')).toBe('Ctrl+⌫');
+    expect(formatShortcutLabel('Ctrl+Shift+Delete')).toBe('Ctrl+Shift+Del');
+    expect(formatShortcutLabel('Ctrl+Enter')).toBe('Ctrl+↵');
+    expect(formatShortcutLabel('Ctrl+Shift+A K')).toBe('Ctrl+Shift+A K');
+
+    render(createElement(CheatSheet, { open: true }));
+    expect(
+      screen.getByTestId('cheat-sheet-item-nav.back').textContent,
+    ).toContain('Alt+←');
+    expect(
+      screen.getByTestId('cheat-sheet-item-strip.clear').textContent,
+    ).toContain('Esc');
   });
 });

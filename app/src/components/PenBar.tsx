@@ -1,4 +1,5 @@
 import { setInkColor } from '../editor/extensions/BlockActions';
+import { formatShortcutLabel } from '../settings/keymapStore';
 import { useEditorUiStore } from '../stores/editorUiStore';
 import { useModeStore } from '../stores/modeStore';
 import { type InkColor, useSizeStore } from '../stores/sizeStore';
@@ -15,28 +16,28 @@ const PENS: readonly PenDefinition[] = [
   {
     testId: 'pen-bar-pen',
     color: 0,
-    title: 'Pen (Alt+1)',
+    title: `Pen (${formatShortcutLabel('Alt+1')})`,
     swatch: 'var(--ink-pen, var(--ink-white))',
     swatchOpacity: 1,
   },
   {
     testId: 'pen-bar-red',
     color: 2,
-    title: 'Red pen (Alt+2)',
+    title: `Red pen (${formatShortcutLabel('Alt+2')})`,
     swatch: 'var(--ink-red)',
     swatchOpacity: 1,
   },
   {
     testId: 'pen-bar-highlighter',
     color: 3,
-    title: 'Highlighter (Alt+3)',
+    title: `Highlighter (${formatShortcutLabel('Alt+3')})`,
     swatch: '#F5D76E',
     swatchOpacity: 0.6,
   },
 ];
 
 const BUTTON_CLASS =
-  'w-[28px] h-[28px] shrink-0 p-0 flex items-center justify-center rounded-[6px] border bg-transparent text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer';
+  'w-[28px] h-[28px] shrink-0 p-0 flex items-center justify-center rounded-[6px] border bg-transparent text-[var(--text-muted)] hover:text-[var(--text)] transition-[color,background-color,border-color,opacity] duration-[160ms] cursor-pointer';
 
 function ringColor(active: boolean): string {
   return active ? 'var(--accent)' : 'transparent';
@@ -79,7 +80,7 @@ export function PenBar() {
           >
             <span
               aria-hidden="true"
-              className="w-3 h-3 rounded-full block"
+              className="w-3 h-3 rounded-full block transition-opacity duration-[160ms]"
               style={{
                 backgroundColor: pen.swatch,
                 opacity: pen.swatchOpacity,
@@ -91,8 +92,8 @@ export function PenBar() {
       <button
         type="button"
         data-testid="pen-bar-eraser"
-        title="Eraser (Ctrl+E)"
-        aria-label="Eraser (Ctrl+E)"
+        title={`Eraser (${formatShortcutLabel('Ctrl+E')})`}
+        aria-label={`Eraser (${formatShortcutLabel('Ctrl+E')})`}
         aria-pressed={eraserActive}
         onClick={() => useModeStore.getState().toggleEraseMode()}
         className={BUTTON_CLASS}
@@ -100,7 +101,7 @@ export function PenBar() {
       >
         <span
           aria-hidden="true"
-          className="w-3 h-2 rounded-[2px] block"
+          className="w-3 h-2 rounded-[2px] block transition-opacity duration-[160ms]"
           style={{ backgroundColor: 'var(--mode-erase)' }}
         />
       </button>
@@ -111,11 +112,11 @@ export function PenBar() {
       <button
         type="button"
         data-testid="pen-bar-hand"
-        title="Toggle Hand Mode (Ctrl+Shift+H)"
-        aria-label="Toggle Hand Mode (Ctrl+Shift+H)"
+        title={`Toggle Hand Mode (${formatShortcutLabel('Ctrl+Shift+H')})`}
+        aria-label={`Toggle Hand Mode (${formatShortcutLabel('Ctrl+Shift+H')})`}
         aria-pressed={handActive}
         onClick={() => useModeStore.getState().toggleHandMode()}
-        className={`${BUTTON_CLASS} text-[11px]`}
+        className={`${BUTTON_CLASS} text-[12px] tabular-nums`}
         style={{
           borderColor: ringColor(handActive),
           color: handActive

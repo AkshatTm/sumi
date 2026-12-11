@@ -21,7 +21,7 @@ import {
   setNotebookFonts,
   setSetting,
 } from '../ipc/client';
-import { subscribeKeymap } from '../settings/keymapStore';
+import { formatShortcutLabel, subscribeKeymap } from '../settings/keymapStore';
 import { usePageStore } from '../stores/pageStore';
 import { useScreensStore } from '../stores/screensStore';
 import { useSettingsStore } from '../stores/settingsStore';
@@ -39,7 +39,7 @@ function chordOf(commandId: string): string {
 }
 
 function Chord({ commandId, fixed }: { commandId?: string; fixed?: string }) {
-  const text = fixed ?? chordOf(commandId ?? '');
+  const text = formatShortcutLabel(fixed ?? chordOf(commandId ?? ''));
   return (
     <kbd
       style={{ fontFamily: 'var(--font-code)' }}

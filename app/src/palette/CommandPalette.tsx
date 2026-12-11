@@ -7,6 +7,7 @@ import {
   type CommandDefinition,
   executeCommand,
 } from '../app/commands';
+import { formatShortcutLabel } from '../settings/keymapStore';
 import { commandKeywords, rankCommands } from './paletteFilter';
 
 export interface CommandPaletteProps {
@@ -116,7 +117,7 @@ export function CommandPalette({
           style={{ fontFamily: 'var(--font-code)' }}
           className="shrink-0 px-1.5 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[12px] text-[var(--text-muted)]"
         >
-          {cmd.shortcut}
+          {formatShortcutLabel(cmd.shortcut)}
         </kbd>
       </Command.Item>
     );

@@ -60,6 +60,7 @@ pub fn run() {
             commands::clear_draft,
             commands::checkpoint,
             commands::list_versions,
+            commands::get_version_snapshot,
             commands::restore_version,
             commands::get_settings,
             commands::set_setting,
@@ -87,6 +88,7 @@ pub fn run() {
             export::commands::export_notebook_markdown,
             export::commands::export_page_html,
             export::commands::export_page_pdf,
+            export::commands::export_notebook_pdf,
         ])
         .run(tauri::generate_context!())
     {

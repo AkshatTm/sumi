@@ -30,9 +30,11 @@ import {
 import { SumiEditor } from '../src/editor/SumiEditor';
 import {
   createEmptyDocJson,
+  createMemoryIpcAdapter,
   getImage,
   listPageMeta,
   resetMemoryIpcAdapter,
+  setIpcAdapter,
 } from '../src/ipc/client';
 import {
   hasLiveEntry,
@@ -553,5 +555,75 @@ describe('to-do and image blocks (QL-01, QL-02)', () => {
       target.commands.undo();
     });
     expect(target.getJSON().content?.[0]?.attrs?.width).toBeNull();
+  });
+
+  it('inserts an image block on drag-and-drop of a PNG file', async () => {
+    const baseAdapter = createMemoryIpcAdapter();
+    const saveImageSpy = vi.fn(baseAdapter.saveImage);
+    setIpcAdapter({
+      ...baseAdapter,
+      saveImage: saveImageSpy,
+    });
+
+    await useTreeStore.getState().loadTree();
+    const pageId = useTreeStore.getState().getFlatPageOrder()[0]?.id ?? '';
+    await usePageStore.getState().openPage(pageId);
+    const target = await mount();
+
+    const originalImage = globalThis.Image;
+    const originalCreateObjectUrl = URL.createObjectURL;
+    const originalRevokeObjectUrl = URL.revokeObjectURL;
+    const originalElementFromPoint = document.elementFromPoint;
+
+    class MockImage {
+      naturalWidth = 64;
+      naturalHeight = 32;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+
+    vi.stubGlobal('Image', MockImage);
+    URL.createObjectURL = () => 'blob:mock-drop';
+    URL.revokeObjectURL = () => undefined;
+    document.elementFromPoint = () => target.view.dom;
+
+    try {
+      const file = new File([new Uint8Array([137, 80, 78, 71])], 'drop.png', {
+        type: 'image/png',
+      });
+      const dropEvent = new Event('drop', {
+        bubbles: true,
+        cancelable: true,
+      }) as unknown as DragEvent;
+      Object.defineProperty(dropEvent, 'dataTransfer', {
+        value: {
+          files: [file],
+          types: ['Files'],
+          getData: () => '',
+        },
+      });
+      Object.defineProperty(dropEvent, 'clientX', { value: 10 });
+      Object.defineProperty(dropEvent, 'clientY', { value: 10 });
+
+      await act(async () => {
+        target.view.dom.dispatchEvent(dropEvent);
+      });
+
+      await waitFor(() => {
+        expect(saveImageSpy).toHaveBeenCalledTimes(1);
+        const imageNode = target
+          .getJSON()
+          .content?.find((node) => node.type === 'image');
+        expect(imageNode).toBeTruthy();
+      });
+    } finally {
+      vi.stubGlobal('Image', originalImage);
+      URL.createObjectURL = originalCreateObjectUrl;
+      URL.revokeObjectURL = originalRevokeObjectUrl;
+      document.elementFromPoint = originalElementFromPoint;
+    }
   });
 });

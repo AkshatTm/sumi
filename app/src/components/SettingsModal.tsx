@@ -3,6 +3,7 @@ import { COMMAND_REGISTRY } from '../app/commands';
 import { setSetting } from '../ipc/client';
 import {
   chordFromEvent,
+  formatShortcutLabel,
   getDefaultKeymap,
   getEffectiveKeymap,
   hasAnyOverride,
@@ -150,13 +151,16 @@ function KeyboardSection() {
   }, [capturingId]);
 
   const needle = query.trim().toLowerCase();
-  const rows = COMMAND_REGISTRY.filter(
-    (cmd) =>
+  const rows = COMMAND_REGISTRY.filter((cmd) => {
+    const bound = keymap[cmd.id] ?? '';
+    return (
       needle.length === 0 ||
       cmd.title.toLowerCase().includes(needle) ||
       cmd.id.toLowerCase().includes(needle) ||
-      (keymap[cmd.id] ?? '').toLowerCase().includes(needle),
-  );
+      bound.toLowerCase().includes(needle) ||
+      formatShortcutLabel(bound).toLowerCase().includes(needle)
+    );
+  });
   const defaults = getDefaultKeymap();
 
   return (
@@ -195,8 +199,8 @@ function KeyboardSection() {
           className="px-3 py-2 rounded-[4px] border border-[var(--accent)] bg-[var(--bg-page)] text-[12px] text-[var(--text)] flex flex-col gap-2"
         >
           <span>
-            {conflict.chord} is already used by {titleOf(conflict.conflictId)}.
-            Rebinding will unbind it.
+            {formatShortcutLabel(conflict.chord)} is already used by{' '}
+            {titleOf(conflict.conflictId)}. Rebinding will unbind it.
           </span>
           <div className="flex gap-2">
             <button
@@ -241,7 +245,11 @@ function KeyboardSection() {
                   style={{ fontFamily: 'var(--font-code)' }}
                   className="px-1.5 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[11px] text-[var(--accent)]"
                 >
-                  {capturing ? 'Press keys… (Esc cancels)' : bound || 'unbound'}
+                  {capturing
+                    ? 'Press keys… (Esc cancels)'
+                    : bound
+                      ? formatShortcutLabel(bound)
+                      : 'unbound'}
                 </kbd>
                 <button
                   type="button"
@@ -258,7 +266,7 @@ function KeyboardSection() {
                   type="button"
                   data-testid={`settings-reset-${cmd.id}`}
                   disabled={!isCustomized(cmd.id)}
-                  title={`Default: ${defaults[cmd.id] ?? ''}`}
+                  title={`Default: ${formatShortcutLabel(defaults[cmd.id] ?? '')}`}
                   onClick={() => void resetCommandBinding(cmd.id)}
                   className={`${BUTTON_CLASS} disabled:opacity-40 disabled:cursor-not-allowed`}
                 >

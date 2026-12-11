@@ -7,8 +7,9 @@ use ulid::Ulid;
 
 use crate::db::models::{
     BacklinkSummary, HeadingRecord, InkWordRecord, NodeKind, NotebookNode, PageData, PageSnapshot,
-    PageSummary, PageVersionSummary, PendingInkWord, SavePagePayload, SearchHit, SearchMatchField,
-    SectionNode, SketchRecord, TemplateRecord, TrashedPageSummary, TreeResponse,
+    PageSummary, PageVersionSnapshot, PageVersionSummary, PendingInkWord, SavePagePayload,
+    SearchHit, SearchMatchField, SectionNode, SketchRecord, TemplateRecord, TrashedPageSummary,
+    TreeResponse,
 };
 use crate::db::time::{now_unix_ms, MS_PER_DAY};
 use crate::db::Database;
@@ -1815,6 +1816,60 @@ impl Database {
             out.push(item?);
         }
         Ok(out)
+    }
+
+    pub fn get_version_snapshot(
+        &self,
+        version_id: i64,
+    ) -> Result<PageVersionSnapshot, BackendError> {
+        struct VersionSnapshotRow {
+            id: i64,
+            page_id: String,
+            rev: i64,
+            label: Option<String>,
+            created_at: i64,
+            compressed: Vec<u8>,
+            title: String,
+        }
+
+        let row = self
+            .conn
+            .query_row(
+                "SELECT pv.id, pv.page_id, pv.rev, pv.label, pv.created_at, pv.snapshot,
+                        COALESCE(p.title, 'Untitled')
+                 FROM page_versions pv
+                 LEFT JOIN pages p ON p.id = pv.page_id
+                 WHERE pv.id = ?1",
+                [version_id],
+                |row| {
+                    Ok(VersionSnapshotRow {
+                        id: row.get(0)?,
+                        page_id: row.get(1)?,
+                        rev: row.get(2)?,
+                        label: row.get(3)?,
+                        created_at: row.get(4)?,
+                        compressed: row.get(5)?,
+                        title: row.get(6)?,
+                    })
+                },
+            )
+            .optional()?;
+        let Some(row) = row else {
+            return Err(BackendError::NotFound(format!("version {version_id}")));
+        };
+        let raw = decompress_blob(&row.compressed)?;
+        let snapshot: PageSnapshot = serde_json::from_slice(&raw)?;
+        Ok(PageVersionSnapshot {
+            id: row.id,
+            page_id: row.page_id,
+            rev: row.rev,
+            label: row.label,
+            created_at: row.created_at,
+            title: row.title,
+            doc_json: snapshot.doc_json,
+            ink_word_count: snapshot.ink_words.len(),
+            sketch_count: snapshot.sketches.len(),
+        })
     }
 
     pub fn restore_version(&mut self, version_id: i64) -> Result<PageData, BackendError> {

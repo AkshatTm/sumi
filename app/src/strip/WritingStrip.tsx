@@ -15,6 +15,10 @@ import {
 import { clearDraft, getDraft, saveDraft } from '../ipc/client';
 import type { LayoutParamsInput } from '../ipc/types';
 import { perfTracker } from '../perf/perfTracker';
+import {
+  formatShortcutLabel,
+  getEffectiveShortcut,
+} from '../settings/keymapStore';
 import { useEditorUiStore } from '../stores/editorUiStore';
 import { type EffectivePenMode, useModeStore } from '../stores/modeStore';
 import {
@@ -59,12 +63,22 @@ const INK_COLOR_CSS: Record<InkColor, string> = {
   3: '#F5D76E',
 };
 
-const INK_COLOR_NAMES: Record<InkColor, string> = {
-  0: 'Pen (Alt+1)',
-  1: 'Blue ink',
-  2: 'Red pen (Alt+2)',
-  3: 'Highlighter (Alt+3)',
-};
+const INK_COLOR_META: Record<InkColor, { label: string; commandId?: string }> =
+  {
+    0: { label: 'Pen', commandId: 'ink.colorWhite' },
+    1: { label: 'Blue ink' },
+    2: { label: 'Red pen', commandId: 'ink.colorRed' },
+    3: { label: 'Highlighter', commandId: 'ink.colorHighlight' },
+  };
+
+function inkColorTitle(color: InkColor): string {
+  const meta = INK_COLOR_META[color];
+  if (!meta.commandId) {
+    return meta.label;
+  }
+  const shortcut = formatShortcutLabel(getEffectiveShortcut(meta.commandId));
+  return shortcut ? `${meta.label} (${shortcut})` : meta.label;
+}
 
 const STRIP_COLOR_CHOICES: readonly InkColor[] = [0, 2, 3];
 
@@ -845,7 +859,7 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
         ref={hoverDotRef}
         data-testid="strip-hover-dot"
         aria-hidden="true"
-        className="pointer-events-none absolute top-0 left-0 w-[6px] h-[6px] rounded-full opacity-0"
+        className="pointer-events-none absolute top-0 left-0 w-[6px] h-[6px] rounded-full opacity-0 transition-[background-color,opacity] duration-[160ms]"
         style={{
           backgroundColor: 'var(--ink-white)',
           willChange: 'transform',
@@ -859,13 +873,14 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
         >
           {STRIP_COLOR_CHOICES.map((colorIdx) => {
             const active = color === colorIdx;
+            const colorTitle = inkColorTitle(colorIdx);
             return (
               <button
                 key={colorIdx}
                 type="button"
                 data-testid={`strip-color-${colorIdx}`}
-                title={INK_COLOR_NAMES[colorIdx]}
-                aria-label={INK_COLOR_NAMES[colorIdx]}
+                title={colorTitle}
+                aria-label={colorTitle}
                 aria-pressed={active}
                 onClick={() => {
                   setInkColor(
@@ -873,14 +888,14 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
                     colorIdx,
                   );
                 }}
-                className="w-6 h-6 rounded-full border p-0 flex items-center justify-center bg-transparent cursor-pointer"
+                className="w-6 h-6 rounded-full border p-0 flex items-center justify-center bg-transparent transition-[border-color] duration-[160ms] cursor-pointer"
                 style={{
                   borderColor: active ? 'var(--accent)' : 'transparent',
                 }}
               >
                 <span
                   aria-hidden="true"
-                  className="w-3 h-3 rounded-full block"
+                  className="w-3 h-3 rounded-full block transition-opacity duration-[160ms]"
                   style={{
                     backgroundColor: INK_COLOR_CSS[colorIdx],
                     opacity: colorIdx === 3 ? 0.5 : 1,
@@ -895,15 +910,15 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
           type="button"
           data-testid="strip-clear-btn"
           onClick={() => clearStripInternal(true)}
-          title="Clear strip (Esc)"
-          className="px-2 py-0.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-app)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
+          title={`Clear strip (${formatShortcutLabel(getEffectiveShortcut('strip.clear')) || 'Esc'})`}
+          className="px-2 py-0.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-app)] text-[12px] tabular-nums text-[var(--text-muted)] hover:text-[var(--text)] transition-colors duration-[160ms] cursor-pointer"
         >
           Clear
         </button>
 
         <div
           data-testid="strip-mode-badge"
-          className="pointer-events-none px-2.5 py-0.5 rounded-[6px] border text-[12px]"
+          className="pointer-events-none px-2.5 py-0.5 rounded-[6px] border text-[12px] tabular-nums transition-colors duration-[160ms]"
           style={{
             borderColor: modeMeta.color,
             color: modeMeta.color,

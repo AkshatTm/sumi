@@ -93,3 +93,30 @@ pub async fn export_page_pdf(
     })
     .await
 }
+
+#[tauri::command]
+pub async fn export_notebook_pdf(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    notebook_id: String,
+    dest_dir: String,
+) -> Result<String, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || {
+        let (html, pdf_path) = app_state.with_db(|db| {
+            let pdf_path = export::notebook_pdf_target_path(db, &notebook_id, &dest_dir)?;
+            let html = export::build_notebook_html(db, &notebook_id)?;
+            Ok((html, pdf_path))
+        })?;
+        let html_path = std::env::temp_dir().join(format!(
+            "sumi-export-{}.html",
+            ulid::Ulid::new().to_string().to_lowercase()
+        ));
+        std::fs::write(&html_path, html)?;
+        let printed = print_html_to_pdf(&app, &html_path, &pdf_path);
+        let _ = std::fs::remove_file(&html_path);
+        printed?;
+        Ok(path_string(pdf_path))
+    })
+    .await
+}

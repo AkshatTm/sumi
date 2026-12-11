@@ -172,4 +172,27 @@ describe('code box (CB-02, CB-03, CB-04)', () => {
     });
     expect(editor.state.doc.firstChild?.type.name).not.toBe('codeBlock');
   });
+
+  it('highlights #include preprocessor directives in purple for cpp', async () => {
+    const editor = await mount();
+    await act(async () => {
+      insertCodeBlockWithText(
+        editor,
+        '#include <vector>\nint main() {}',
+        'cpp',
+      );
+    });
+    await waitFor(() => {
+      const host = screen.getByTestId('codeblock-cm-host');
+      const spans = Array.from(host.querySelectorAll('span'));
+      const includeSpan = spans.find((span) =>
+        (span.textContent ?? '').includes('#include'),
+      );
+      expect(includeSpan).toBeTruthy();
+      const color = includeSpan
+        ? window.getComputedStyle(includeSpan).color
+        : '';
+      expect(color === '#c586c0' || color === 'rgb(197, 134, 192)').toBe(true);
+    });
+  });
 });
