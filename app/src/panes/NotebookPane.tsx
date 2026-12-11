@@ -1,8 +1,18 @@
-import { useState } from 'react';
+import { StatusDot } from '@astryxdesign/core';
+import { useEffect, useRef, useState } from 'react';
 import type { NodeKind } from '../ipc/types';
 import { useModeStore } from '../stores/modeStore';
 import { usePageStore } from '../stores/pageStore';
+import { useScreensStore } from '../stores/screensStore';
 import { useTreeStore } from '../stores/treeStore';
+import {
+  BookIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  PlusIcon,
+  SettingsIcon,
+  TrashIcon,
+} from '../theme/icons';
 import { ContextMenu, MenuItem } from './ContextMenu';
 import {
   resolveSelection,
@@ -62,6 +72,34 @@ export function NotebookPane({ open }: NotebookPaneProps) {
   const [renaming, setRenaming] = useState<RenameTarget | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const switcherRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!switcherOpen) {
+      return;
+    }
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Node &&
+        switcherRef.current?.contains(target) === true
+      ) {
+        return;
+      }
+      setSwitcherOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSwitcherOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [switcherOpen]);
 
   const { notebook, section } = resolveSelection(
     notebooks,
@@ -194,6 +232,19 @@ export function NotebookPane({ open }: NotebookPaneProps) {
       ? (notebooks.find((nb) => nb.id === menu.id) ?? null)
       : null;
 
+  const saveLabel =
+    saveStatus === 'saving'
+      ? 'Saving…'
+      : saveStatus === 'error'
+        ? 'Save error'
+        : 'Saved';
+  const saveVariant =
+    saveStatus === 'error'
+      ? 'error'
+      : saveStatus === 'saving'
+        ? 'warning'
+        : 'success';
+
   return (
     <ResizablePane
       testId="sidebar"
@@ -205,7 +256,10 @@ export function NotebookPane({ open }: NotebookPaneProps) {
       maxWidth={360}
       background="var(--bg-pane1)"
     >
-      <div className="relative h-[40px] px-2 shrink-0 flex items-center gap-1">
+      <div
+        ref={switcherRef}
+        className="relative h-[40px] px-2 shrink-0 flex items-center gap-1 border-b border-[var(--line)]"
+      >
         {renaming?.kind === 'notebook' && notebook ? (
           renderNameInput(
             `rename-input-${renaming.id}`,
@@ -232,23 +286,20 @@ export function NotebookPane({ open }: NotebookPaneProps) {
                 });
               }
             }}
-            className="flex-1 min-w-0 h-[32px] px-2 flex items-center justify-between gap-2 rounded-[4px] bg-transparent border-0 text-[14px] font-semibold text-[var(--text)] hover:bg-[var(--bg-hover)]"
+            className="flex-1 min-w-0 h-[30px] px-2 flex items-center justify-between gap-2 rounded-[6px] bg-transparent border-0 text-[13px] font-semibold text-[var(--text)] hover:bg-[var(--bg-hover)] transition-[background-color,color,transform] duration-[140ms] ease-[var(--ease-atelier)] active:scale-[0.98] cursor-pointer"
           >
             <span className="flex items-center gap-2 min-w-0">
-              <span
-                aria-hidden="true"
-                className="w-[14px] h-[16px] shrink-0 rounded-[2px] bg-[var(--accent)]"
-              />
+              <BookIcon size={14} className="shrink-0 text-[var(--accent)]" />
               <span data-testid="sidebar-active-notebook" className="truncate">
                 {notebook?.name ?? 'No notebook'}
               </span>
             </span>
-            <span
-              aria-hidden="true"
-              className="text-[12px] text-[var(--text-muted)]"
-            >
-              ▾
-            </span>
+            <ChevronDownIcon
+              size={13}
+              className={`shrink-0 text-[var(--text-muted)] transition-transform duration-[140ms] ease-[var(--ease-atelier)] ${
+                switcherOpen ? 'rotate-180' : ''
+              }`}
+            />
           </button>
         )}
 
@@ -256,21 +307,35 @@ export function NotebookPane({ open }: NotebookPaneProps) {
           <ul
             aria-label="Notebooks"
             data-testid="notebook-switcher-list"
-            className="absolute left-2 right-2 top-[38px] z-20 m-0 p-1 list-none rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)]"
+            style={{ transformOrigin: 'top center' }}
+            className="atelier-popover-surface absolute left-2 right-2 top-[40px] z-20 m-0 p-1 list-none rounded-[8px]"
           >
-            {notebooks.map((nb) => (
-              <li key={nb.id}>
-                <button
-                  type="button"
-                  data-testid={`notebook-option-${nb.id}`}
-                  onClick={() => void handleSelectNotebook(nb.id)}
-                  className="w-full h-[28px] px-2 flex items-center text-left text-[13px] text-[var(--text)] bg-transparent border-0 rounded-[4px] hover:bg-[var(--bg-hover)]"
-                >
-                  <span className="truncate">{nb.name}</span>
-                </button>
-              </li>
-            ))}
-            <li>
+            {notebooks.map((nb) => {
+              const active = nb.id === notebook?.id;
+              return (
+                <li key={nb.id}>
+                  <button
+                    type="button"
+                    data-testid={`notebook-option-${nb.id}`}
+                    onClick={() => void handleSelectNotebook(nb.id)}
+                    className={`w-full h-[28px] px-2 flex items-center justify-between gap-2 text-left text-[13px] bg-transparent border-0 rounded-[6px] transition-[background-color,color] duration-[140ms] ease-[var(--ease-atelier)] hover:bg-[var(--bg-hover)] cursor-pointer ${
+                      active
+                        ? 'text-[var(--text)] font-medium'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    <span className="truncate">{nb.name}</span>
+                    {active && (
+                      <CheckIcon
+                        size={13}
+                        className="shrink-0 text-[var(--accent)]"
+                      />
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+            <li className="mt-1 pt-1 border-t border-[var(--line)]">
               <button
                 type="button"
                 data-testid="new-notebook-btn"
@@ -279,9 +344,13 @@ export function NotebookPane({ open }: NotebookPaneProps) {
                   setCreating('notebook');
                   setCreateDraft('');
                 }}
-                className="w-full h-[28px] px-2 flex items-center text-left text-[13px] text-[var(--text-muted)] bg-transparent border-0 rounded-[4px] hover:bg-[var(--bg-hover)]"
+                className="w-full h-[28px] px-2 flex items-center gap-1.5 text-left text-[13px] text-[var(--text-muted)] bg-transparent border-0 rounded-[6px] transition-[background-color,color] duration-[140ms] ease-[var(--ease-atelier)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)] cursor-pointer"
               >
-                + New Notebook
+                <PlusIcon
+                  size={13}
+                  className="shrink-0 text-[var(--text-faint)]"
+                />
+                <span>New notebook</span>
               </button>
             </li>
           </ul>
@@ -289,7 +358,7 @@ export function NotebookPane({ open }: NotebookPaneProps) {
       </div>
 
       {creating === 'notebook' && (
-        <div className="px-2 pb-2 shrink-0 flex">
+        <div className="px-2 py-1.5 shrink-0 flex">
           {renderNameInput(
             'create-notebook-input',
             createDraft,
@@ -304,9 +373,9 @@ export function NotebookPane({ open }: NotebookPaneProps) {
       <nav
         aria-label="Sections"
         data-testid="section-list"
-        className="flex-1 min-h-0 overflow-y-auto"
+        className="flex-1 min-h-0 overflow-y-auto py-1"
       >
-        <ul className="m-0 p-0 list-none">
+        <ul className="m-0 p-0 list-none flex flex-col gap-0.5">
           {notebook?.sections.map((sec, index) => {
             const selected = sec.id === section?.id;
             const isRenaming =
@@ -325,27 +394,22 @@ export function NotebookPane({ open }: NotebookPaneProps) {
                     y: event.clientY,
                   });
                 }}
-                style={{
-                  backgroundColor: selected ? '#2a2a2a' : undefined,
-                }}
-                className="h-[32px] flex items-stretch hover:bg-[var(--bg-hover)]"
+                className={`h-[32px] mx-1.5 px-2 flex items-center gap-2 rounded-[6px] transition-[background-color,color] duration-[140ms] ease-[var(--ease-atelier)] ${
+                  selected
+                    ? 'bg-[var(--bg-row-selected-pane1)] text-[var(--text)] font-medium'
+                    : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]'
+                }`}
               >
-                <span className="w-[12px] shrink-0 flex items-center justify-center">
-                  <span
-                    aria-hidden="true"
-                    data-testid={`section-color-${sec.id}`}
-                    style={{
-                      backgroundColor: sectionColorFor(
-                        sectionColors,
-                        sec,
-                        index,
-                      ),
-                    }}
-                    className="w-[4px] h-[18px] rounded-[2px]"
-                  />
-                </span>
+                <span
+                  aria-hidden="true"
+                  data-testid={`section-color-${sec.id}`}
+                  style={{
+                    backgroundColor: sectionColorFor(sectionColors, sec, index),
+                  }}
+                  className="w-[3px] h-[18px] shrink-0 rounded-full"
+                />
                 {isRenaming ? (
-                  <div className="flex-1 min-w-0 px-2 flex items-center">
+                  <div className="flex-1 min-w-0 flex items-center">
                     {renderNameInput(
                       `rename-input-${sec.id}`,
                       renameDraft,
@@ -367,11 +431,9 @@ export function NotebookPane({ open }: NotebookPaneProps) {
                         startRename({ kind: 'section', id: sec.id }, sec.name);
                       }
                     }}
-                    style={{
-                      color: selected ? 'var(--text)' : 'var(--text-muted)',
-                      fontWeight: selected ? 700 : 400,
-                    }}
-                    className="flex-1 min-w-0 px-2 text-left text-[13px] truncate bg-transparent border-0 cursor-pointer"
+                    className={`flex-1 min-w-0 h-full text-left text-[13px] text-inherit truncate bg-transparent border-0 cursor-pointer ${
+                      selected ? 'font-medium' : 'font-normal'
+                    }`}
                   >
                     {sec.name}
                   </button>
@@ -382,7 +444,7 @@ export function NotebookPane({ open }: NotebookPaneProps) {
         </ul>
       </nav>
 
-      <div className="shrink-0 p-2 border-t border-[var(--line)]">
+      <div className="shrink-0 p-1.5 border-t border-[var(--line)]">
         {creating === 'section' ? (
           renderNameInput(
             'create-section-input',
@@ -401,46 +463,72 @@ export function NotebookPane({ open }: NotebookPaneProps) {
               setCreating('section');
               setCreateDraft('');
             }}
-            className="w-full h-[28px] px-2 text-left text-[13px] text-[var(--text-muted)] bg-transparent border-0 rounded-[4px] hover:bg-[var(--bg-hover)] hover:text-[var(--text)] disabled:opacity-50"
+            className="w-full h-[30px] px-2 flex items-center gap-1.5 text-left text-[12px] text-[var(--text-muted)] bg-transparent border-0 rounded-[6px] hover:bg-[var(--bg-hover)] hover:text-[var(--text)] disabled:opacity-40 transition-[background-color,color,transform] duration-[140ms] ease-[var(--ease-atelier)] enabled:active:scale-[0.98] cursor-pointer"
           >
-            + New Section
+            <PlusIcon size={13} className="shrink-0 text-[var(--text-faint)]" />
+            <span>New section</span>
           </button>
         )}
       </div>
 
-      <div className="h-[28px] px-3 shrink-0 border-t border-[var(--line)] flex items-center justify-between gap-2 text-[12px] text-[var(--text-muted)]">
+      <div className="h-[34px] px-2.5 shrink-0 border-t border-[var(--line)] flex items-center justify-between gap-2 text-[12px] text-[var(--text-muted)]">
         <span
           data-testid="sidebar-save-status"
-          style={{
-            color: saveStatus === 'error' ? 'var(--mode-erase)' : undefined,
-          }}
+          className={`min-w-0 flex items-center gap-2 ${
+            saveStatus === 'error'
+              ? 'text-[var(--mode-erase)]'
+              : 'text-[var(--text-muted)]'
+          }`}
         >
-          {saveStatus === 'saving'
-            ? 'Saving…'
-            : saveStatus === 'error'
-              ? 'Error'
-              : 'Saved'}
+          <StatusDot
+            variant={saveVariant}
+            label={saveLabel}
+            isPulsing={saveStatus === 'saving'}
+          />
+          <span className="truncate">{saveLabel}</span>
         </span>
-        <span className="flex items-center gap-2">
+        <span className="shrink-0 flex items-center gap-0.5">
+          {import.meta.env.DEV && (
+            <>
+              <button
+                type="button"
+                data-testid="perf-hint-btn"
+                title="Toggle performance overlay (Ctrl+Shift+F12)"
+                onClick={togglePerfOverlay}
+                className="h-[24px] px-1.5 rounded-[5px] bg-transparent border-0 text-[11px] text-[var(--text-faint)] hover:text-[var(--text)] hover:bg-[var(--bg-hover)] transition-[background-color,color,transform] duration-[140ms] ease-[var(--ease-atelier)] active:scale-[0.97] cursor-pointer"
+              >
+                Perf
+              </button>
+              <button
+                type="button"
+                data-testid="dev-p0-spike-toggle"
+                onClick={toggleWorkspaceView}
+                className="h-[24px] px-1.5 rounded-[5px] bg-transparent border-0 text-[11px] text-[var(--text-faint)] hover:text-[var(--accent)] hover:bg-[var(--bg-hover)] transition-[background-color,color,transform] duration-[140ms] ease-[var(--ease-atelier)] active:scale-[0.97] cursor-pointer"
+              >
+                P0 Spike
+              </button>
+            </>
+          )}
           <button
             type="button"
-            data-testid="perf-hint-btn"
-            title="Toggle performance overlay (Ctrl+Shift+F12)"
-            onClick={togglePerfOverlay}
-            className="bg-transparent border-0 p-0 text-[12px] text-[var(--text-faint)] hover:text-[var(--text)]"
+            data-testid="sidebar-trash-btn"
+            aria-label="Open Trash"
+            title="Trash"
+            onClick={() => useScreensStore.getState().show('trash')}
+            className="w-[26px] h-[26px] flex items-center justify-center rounded-[6px] bg-transparent border-0 text-[var(--text-faint)] hover:text-[var(--text)] hover:bg-[var(--bg-hover)] transition-[background-color,color,transform] duration-[140ms] ease-[var(--ease-atelier)] active:scale-[0.97] cursor-pointer"
           >
-            Perf
+            <TrashIcon size={14} />
           </button>
-          {import.meta.env.DEV && (
-            <button
-              type="button"
-              data-testid="dev-p0-spike-toggle"
-              onClick={toggleWorkspaceView}
-              className="px-1 rounded-[4px] border border-[var(--line)] text-[12px] text-[var(--accent)] hover:bg-[var(--bg-hover)]"
-            >
-              P0 Spike
-            </button>
-          )}
+          <button
+            type="button"
+            data-testid="sidebar-settings-btn"
+            aria-label="Settings"
+            title="Settings"
+            onClick={() => useScreensStore.getState().show('settings')}
+            className="w-[26px] h-[26px] flex items-center justify-center rounded-[6px] bg-transparent border-0 text-[var(--text-faint)] hover:text-[var(--text)] hover:bg-[var(--bg-hover)] transition-[background-color,color,transform] duration-[140ms] ease-[var(--ease-atelier)] active:scale-[0.97] cursor-pointer"
+          >
+            <SettingsIcon size={14} />
+          </button>
         </span>
       </div>
 

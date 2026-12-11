@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AtelierModal } from '../components/AtelierModal';
 import { InkRenderer } from '../gpu/inkRenderer';
 import {
   type StripSurfaceHandler,
@@ -6,6 +7,7 @@ import {
 } from '../input/stripSurfaceBridge';
 import type { CalibrationData, LayoutParamsInput } from '../ipc/types';
 import { useSettingsStore } from '../stores/settingsStore';
+import { CloseIcon, PenNibIcon } from '../theme/icons';
 import { normalizeLine } from './inkEngine';
 
 const SAMPLE_SENTENCES = [
@@ -114,11 +116,7 @@ export function CalibrationModal() {
       return;
     }
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        setCalibrationModalOpen(false);
-      } else if (event.key === 'Enter' && strokesRef.current.length > 0) {
+      if (event.key === 'Enter' && strokesRef.current.length > 0) {
         event.preventDefault();
         event.stopPropagation();
         void commitSampleLine();
@@ -128,7 +126,7 @@ export function CalibrationModal() {
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [open, setCalibrationModalOpen, commitSampleLine]);
+  }, [open, commitSampleLine]);
 
   useEffect(() => {
     if (!open) {
@@ -224,29 +222,21 @@ export function CalibrationModal() {
   const promptText = SAMPLE_SENTENCES[stepIndex] ?? SAMPLE_SENTENCES[0];
 
   return (
-    <div
-      data-testid="calibration-modal-backdrop"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <AtelierModal
+      open={open}
+      onClose={() => setCalibrationModalOpen(false)}
+      ariaLabel="Calibrate handwriting"
+      testId="calibration-modal"
+      backdropTestId="calibration-modal-backdrop"
+      width="640px"
+      topOffset="pt-[12vh]"
+      closeLabel="Close calibration modal"
     >
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label="Close calibration modal"
-        onClick={() => setCalibrationModalOpen(false)}
-        className="fixed inset-0 border-0 p-0 bg-[rgba(14,15,17,0.72)] cursor-default"
-      />
-
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Calibrate handwriting"
-        data-testid="calibration-modal"
-        style={{ width: '640px', maxWidth: 'calc(100vw - 32px)' }}
-        className="relative z-10 rounded-[8px] border border-[var(--line)] bg-[var(--bg-raised)] text-[var(--text)] overflow-hidden flex flex-col"
-      >
-        <div className="px-4 py-3 border-b border-[var(--line)] flex items-center justify-between">
+      <div className="px-4 py-3 border-b border-[var(--line)] flex items-center justify-between gap-3">
+        <div className="flex items-start gap-2.5">
+          <PenNibIcon size={15} className="mt-0.5 text-[var(--text-muted)]" />
           <div>
-            <h2 className="m-0 text-[14px] font-semibold text-[var(--text)]">
+            <h2 className="m-0 text-[14px] font-semibold tracking-[-0.01em] text-[var(--text)]">
               Calibrate Handwriting
             </h2>
             <p className="m-0 mt-0.5 text-[12px] text-[var(--text-muted)]">
@@ -254,85 +244,86 @@ export function CalibrationModal() {
               naturally on the guide
             </p>
           </div>
-          <button
-            type="button"
-            data-testid="calibration-close-btn"
-            onClick={() => setCalibrationModalOpen(false)}
-            className="px-2.5 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)]"
-          >
-            Close
-          </button>
         </div>
-
-        <div className="px-4 py-3 border-b border-[var(--line)] flex items-center justify-between gap-4 bg-[var(--bg-page)]">
-          <span className="text-[13px] text-[var(--text)]">
-            Prompt: <strong className="font-medium">{promptText}</strong>
-          </span>
-          <span
-            data-testid="calibration-metrics"
-            style={{ fontFamily: 'var(--font-code)' }}
-            className="text-[11px] text-[var(--text-muted)] shrink-0"
-          >
-            xH {workingCalib.xHeight.toFixed(1)} · gap{' '}
-            {workingCalib.wordGap.toFixed(1)}
-          </span>
-        </div>
-
-        <div
-          ref={stripRef}
-          data-testid="calibration-strip"
-          data-writing-strip="true"
-          className="ink-surface relative h-[190px] w-full bg-[var(--bg-raised)] overflow-hidden"
+        <button
+          type="button"
+          data-testid="calibration-close-btn"
+          onClick={() => setCalibrationModalOpen(false)}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-page)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)] active:scale-[0.98] cursor-pointer transition-[transform,color,background-color,border-color] duration-[140ms]"
         >
-          <div
-            aria-hidden="true"
-            style={{ top: '44%' }}
-            className="absolute left-0 right-0 border-t border-dashed border-[var(--rule)] pointer-events-none"
-          />
-          <div
-            aria-hidden="true"
-            style={{ top: '72%' }}
-            className="absolute left-0 right-0 h-px bg-[var(--line)] pointer-events-none"
-          />
-          <canvas
-            ref={canvasRef}
-            data-testid="calibration-canvas"
-            className="ink-surface absolute inset-0 w-full h-full block"
-          />
-          <div
-            ref={hoverDotRef}
-            aria-hidden="true"
-            className="pointer-events-none absolute top-0 left-0 w-[6px] h-[6px] rounded-full opacity-0"
-            style={{
-              backgroundColor: 'var(--ink-white)',
-              willChange: 'transform',
-            }}
-          />
-        </div>
-
-        <div className="px-4 py-3 border-t border-[var(--line)] flex items-center justify-between gap-3">
-          <button
-            type="button"
-            data-testid="calibration-clear-btn"
-            onClick={clearCanvas}
-            disabled={strokeCount === 0}
-            className="px-3 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-40"
-          >
-            Clear Line
-          </button>
-          <button
-            type="button"
-            data-testid="calibration-save-line-btn"
-            disabled={strokeCount === 0 || saving}
-            onClick={() => void commitSampleLine()}
-            className="px-3 py-1 rounded-[6px] border border-[var(--accent)] bg-[var(--bg-page)] text-[12px] text-[var(--accent)] disabled:opacity-40"
-          >
-            {stepIndex >= SAMPLE_SENTENCES.length - 1
-              ? 'Save & Finish'
-              : 'Next Line'}
-          </button>
-        </div>
+          <CloseIcon size={13} />
+          <span>Close</span>
+        </button>
       </div>
-    </div>
+
+      <div className="px-4 py-2.5 border-b border-[var(--line)] flex items-center justify-between gap-4 bg-[var(--bg-page)]">
+        <span className="text-[13px] text-[var(--text)]">
+          Prompt: <strong className="font-medium">{promptText}</strong>
+        </span>
+        <span
+          data-testid="calibration-metrics"
+          style={{ fontFamily: 'var(--font-code)' }}
+          className="text-[11px] text-[var(--text-muted)] tabular-nums shrink-0"
+        >
+          xH {workingCalib.xHeight.toFixed(1)} · gap{' '}
+          {workingCalib.wordGap.toFixed(1)}
+        </span>
+      </div>
+
+      <div
+        ref={stripRef}
+        data-testid="calibration-strip"
+        data-writing-strip="true"
+        className="ink-surface relative h-[190px] w-full bg-[var(--bg-pane2)] overflow-hidden"
+      >
+        <div
+          aria-hidden="true"
+          style={{ top: '44%' }}
+          className="absolute left-0 right-0 border-t border-dashed border-[var(--rule)] pointer-events-none"
+        />
+        <div
+          aria-hidden="true"
+          style={{ top: '72%' }}
+          className="absolute left-0 right-0 h-px bg-[var(--line-strong)] pointer-events-none"
+        />
+        <canvas
+          ref={canvasRef}
+          data-testid="calibration-canvas"
+          className="ink-surface absolute inset-0 w-full h-full block"
+        />
+        <div
+          ref={hoverDotRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 left-0 w-[6px] h-[6px] rounded-full opacity-0"
+          style={{
+            backgroundColor: 'var(--ink-white)',
+            willChange: 'transform',
+          }}
+        />
+      </div>
+
+      <div className="px-4 py-3 border-t border-[var(--line)] bg-[var(--bg-page)] flex items-center justify-between gap-3">
+        <button
+          type="button"
+          data-testid="calibration-clear-btn"
+          onClick={clearCanvas}
+          disabled={strokeCount === 0}
+          className="px-3 py-1.5 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-raised)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)] active:scale-[0.98] disabled:opacity-40 cursor-pointer transition-[transform,color,background-color,border-color] duration-[140ms]"
+        >
+          Clear Line
+        </button>
+        <button
+          type="button"
+          data-testid="calibration-save-line-btn"
+          disabled={strokeCount === 0 || saving}
+          onClick={() => void commitSampleLine()}
+          className="px-3.5 py-1.5 rounded-[6px] border border-transparent bg-[var(--accent)] text-[12px] font-medium text-[#0F1013] hover:bg-[var(--accent-hover)] active:scale-[0.98] disabled:opacity-40 cursor-pointer transition-[transform,background-color] duration-[140ms]"
+        >
+          {stepIndex >= SAMPLE_SENTENCES.length - 1
+            ? 'Save & Finish'
+            : 'Next Line'}
+        </button>
+      </div>
+    </AtelierModal>
   );
 }

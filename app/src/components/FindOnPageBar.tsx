@@ -7,6 +7,7 @@ import {
 import { useEditorUiStore } from '../stores/editorUiStore';
 import { useInkStore } from '../stores/inkStore';
 import { usePageStore } from '../stores/pageStore';
+import { ChevronDownIcon, CloseIcon } from '../theme/icons';
 import { scrollElementIntoViewSafe } from './pageCatalog';
 
 function scrollMatchIntoView(match: PageFindMatch): void {
@@ -151,7 +152,7 @@ export function FindOnPageBar() {
       data-testid="find-on-page-bar"
       data-sumi-pen-ignore="true"
       aria-label="Find on page"
-      className="absolute top-3 right-4 z-40 flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)]"
+      className="atelier-popover-surface absolute top-3 right-4 z-40 flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] text-[12px] text-[var(--text)]"
     >
       <input
         ref={inputRef}
@@ -173,13 +174,13 @@ export function FindOnPageBar() {
           }
         }}
         placeholder="Find on page…"
-        className="w-[170px] bg-[var(--bg-code)] border border-[var(--line)] rounded-[4px] px-2 py-0.5 text-[12px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)]"
+        className="w-[176px] bg-[var(--bg-code)] border border-[var(--line)] rounded-[6px] px-2.5 py-1 text-[12px] text-[var(--text)] placeholder:text-[var(--text-faint)] outline-none focus:outline-none focus-visible:outline-none focus:border-[var(--accent)] transition-colors duration-[140ms]"
       />
 
       <span
         data-testid="find-on-page-count"
         style={{ fontFamily: 'var(--font-code)' }}
-        className="min-w-[82px] text-center text-[12px] text-[var(--text-muted)]"
+        className="min-w-[84px] text-center text-[12px] text-[var(--text-muted)] tabular-nums"
       >
         {statusLabel}
       </span>
@@ -190,9 +191,9 @@ export function FindOnPageBar() {
         aria-label="Previous match"
         disabled={matches.length === 0}
         onClick={() => stepMatch(-1)}
-        className="w-[24px] h-[24px] flex items-center justify-center rounded-[4px] border border-[var(--line)] bg-[var(--bg-page)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-40 cursor-pointer"
+        className="w-[26px] h-[26px] flex items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--line-strong)] active:scale-[0.96] disabled:opacity-40 cursor-pointer transition-[transform,color,background-color,border-color] duration-[140ms]"
       >
-        ↑
+        <ChevronDownIcon size={14} className="rotate-180" />
       </button>
 
       <button
@@ -201,9 +202,9 @@ export function FindOnPageBar() {
         aria-label="Next match"
         disabled={matches.length === 0}
         onClick={() => stepMatch(1)}
-        className="w-[24px] h-[24px] flex items-center justify-center rounded-[4px] border border-[var(--line)] bg-[var(--bg-page)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-40 cursor-pointer"
+        className="w-[26px] h-[26px] flex items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--line-strong)] active:scale-[0.96] disabled:opacity-40 cursor-pointer transition-[transform,color,background-color,border-color] duration-[140ms]"
       >
-        ↓
+        <ChevronDownIcon size={14} />
       </button>
 
       <button
@@ -211,9 +212,9 @@ export function FindOnPageBar() {
         data-testid="find-on-page-close"
         aria-label="Close find bar"
         onClick={handleClose}
-        className="w-[24px] h-[24px] flex items-center justify-center rounded-[4px] border border-[var(--line)] bg-[var(--bg-page)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
+        className="w-[26px] h-[26px] flex items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--line-strong)] active:scale-[0.96] cursor-pointer transition-[transform,color,background-color,border-color] duration-[140ms]"
       >
-        ✕
+        <CloseIcon size={14} />
       </button>
     </search>
   );

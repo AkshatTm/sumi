@@ -9,6 +9,13 @@ import {
 import { getVersionSnapshot, listVersions } from '../ipc/client';
 import type { PageVersionSnapshot, PageVersionSummary } from '../ipc/types';
 import { usePageStore } from '../stores/pageStore';
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  HistoryIcon,
+} from '../theme/icons';
+import { AtelierKeycap, AtelierModal } from './AtelierModal';
 
 export interface HistoryModalProps {
   open: boolean;
@@ -156,29 +163,47 @@ function renderPreviewBlocks(
             {extractPlainText(node)}
           </pre>
         );
-      case 'callout':
+      case 'callout': {
+        const rawKind =
+          typeof node.attrs?.kind === 'string' ? node.attrs.kind : 'note';
+        const kindLabel =
+          rawKind === 'key'
+            ? 'Key idea'
+            : rawKind === 'complexity'
+              ? 'Complexity'
+              : rawKind === 'edge'
+                ? 'Edge case'
+                : rawKind === 'mistake'
+                  ? 'Mistake'
+                  : 'Note';
         return (
           <div
             key={key}
             className="px-2.5 py-1.5 rounded-[4px] border-l-2 border-[var(--accent)] bg-[var(--bg-raised)] flex flex-col gap-1"
           >
-            <span className="text-[12px] font-semibold uppercase text-[var(--text-muted)]">
-              {typeof node.attrs?.kind === 'string' ? node.attrs.kind : 'Note'}
+            <span className="text-[12px] font-semibold text-[var(--text-muted)]">
+              {kindLabel}
             </span>
             {renderPreviewBlocks(node.content, key)}
           </div>
         );
+      }
       case 'toggle':
         return (
           <div
             key={key}
-            className="px-2.5 py-1.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] flex flex-col gap-1"
+            className="px-2.5 py-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] flex flex-col gap-1"
           >
-            <span className="text-[12px] font-semibold text-[var(--text)]">
-              ▸{' '}
-              {typeof node.attrs?.summary === 'string'
-                ? node.attrs.summary
-                : 'Toggle'}
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--text)]">
+              <ChevronRightIcon
+                size={12}
+                className="text-[var(--text-muted)]"
+              />
+              <span>
+                {typeof node.attrs?.summary === 'string'
+                  ? node.attrs.summary
+                  : 'Toggle'}
+              </span>
             </span>
             {renderPreviewBlocks(node.content, key)}
           </div>
@@ -190,8 +215,15 @@ function renderPreviewBlocks(
             key={key}
             className="flex items-start gap-2 text-[13px] text-[var(--text)]"
           >
-            <span aria-hidden="true" className="shrink-0 tabular-nums">
-              {checked ? '☑' : '☐'}
+            <span
+              aria-hidden="true"
+              className={`mt-0.5 shrink-0 inline-flex items-center justify-center w-[14px] h-[14px] rounded-[3px] border ${
+                checked
+                  ? 'border-[var(--accent)] bg-[var(--accent-subtle)] text-[var(--accent)]'
+                  : 'border-[var(--line-strong)] bg-[var(--bg-code)]'
+              }`}
+            >
+              {checked ? <CheckIcon size={10} /> : null}
             </span>
             <span
               className={checked ? 'line-through text-[var(--text-muted)]' : ''}
@@ -320,7 +352,7 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
   }, [open, selectedId]);
 
   useEffect(() => {
-    if (!open) {
+    if (!open || confirmingId === null) {
       return;
     }
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -329,17 +361,13 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
       }
       event.preventDefault();
       event.stopPropagation();
-      if (confirmingId !== null) {
-        setConfirmingId(null);
-        return;
-      }
-      onClose();
+      setConfirmingId(null);
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [open, onClose, confirmingId]);
+  }, [open, confirmingId]);
 
   const handleSaveCheckpoint = async () => {
     if (!activePageId || busy) {
@@ -416,226 +444,241 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
   }
 
   return (
-    <div
-      data-testid="history-modal-backdrop"
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[20vh]"
+    <AtelierModal
+      open={open}
+      onClose={onClose}
+      ariaLabel="Version history"
+      testId="history-modal"
+      backdropTestId="history-modal-backdrop"
+      width="760px"
+      topOffset="pt-[12vh]"
+      closeLabel="Close version history"
+      allowEscape={confirmingId === null}
+      onDialogKeyDown={handleDialogKeyDown}
     >
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label="Close version history"
-        onClick={onClose}
-        className="fixed inset-0 border-0 p-0 bg-[rgba(14,15,17,0.72)] cursor-default"
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Version history"
-        data-testid="history-modal"
-        tabIndex={-1}
-        onKeyDown={handleDialogKeyDown}
-        style={{ width: '760px', maxWidth: 'calc(100vw - 32px)' }}
-        className="relative z-10 rounded-[8px] border border-[var(--line)] bg-[var(--bg-raised)] text-[var(--text)] overflow-hidden focus:outline-none"
-      >
-        <div className="px-4 py-3 border-b border-[var(--line)] flex items-center justify-between gap-2">
-          <h2 className="m-0 text-[14px] font-semibold text-[var(--text)]">
-            Version History
+      <div className="px-4 py-3 border-b border-[var(--line)] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <HistoryIcon size={15} className="text-[var(--text-muted)]" />
+          <h2 className="m-0 text-[14px] font-semibold tracking-[-0.01em] text-[var(--text)]">
+            Version history
           </h2>
+        </div>
+        <div className="flex items-center gap-3">
           <span className="text-[12px] text-[var(--text-faint)]">
             Up to 50 auto versions kept
           </span>
-        </div>
-
-        <div className="px-3 py-2.5 border-b border-[var(--line)] flex items-center gap-2">
-          <input
-            ref={inputRef}
-            type="text"
-            data-testid="history-checkpoint-name-input"
-            value={labelDraft}
-            onChange={(event) => setLabelDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                void handleSaveCheckpoint();
-              }
-            }}
-            placeholder="Checkpoint name (optional)…"
-            className="flex-1 min-w-0 px-2.5 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)]"
-          />
           <button
             type="button"
-            data-testid="history-save-checkpoint-btn"
-            disabled={busy || !activePageId}
-            onClick={() => void handleSaveCheckpoint()}
-            className="shrink-0 px-3 py-1 rounded-[4px] border border-[var(--accent)] bg-[var(--bg-page)] text-[12px] text-[var(--accent)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer"
+            aria-label="Close version history"
+            onClick={onClose}
+            className="w-[26px] h-[26px] flex items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--line-strong)] active:scale-[0.96] cursor-pointer transition-[transform,color,background-color,border-color] duration-[140ms]"
           >
-            Save checkpoint
+            <CloseIcon size={14} />
           </button>
         </div>
+      </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-[270px_1fr] h-[360px]">
-          <div
-            data-testid="history-version-list"
-            className="overflow-y-auto p-2 border-b md:border-b-0 md:border-r border-[var(--line)] flex flex-col gap-1"
-          >
-            {loading ? (
-              <div className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
-                Loading versions…
-              </div>
-            ) : versions.length === 0 ? (
-              <div className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
-                No saved versions yet. Press Ctrl+S or save a checkpoint above.
-              </div>
-            ) : (
-              versions.map((ver) => {
-                const selected = ver.id === selectedId;
-                const confirming = ver.id === confirmingId;
-                return (
-                  <div
-                    key={ver.id}
-                    data-testid={`history-version-${ver.id}`}
-                    aria-current={selected ? 'true' : undefined}
-                    className={`px-2.5 py-2 rounded-[4px] border bg-[var(--bg-page)] flex items-center justify-between gap-2 ${
-                      selected
-                        ? 'border-[var(--accent)]'
-                        : 'border-[var(--line)]'
-                    }`}
+      <div className="px-3.5 py-2.5 border-b border-[var(--line)] flex items-center gap-2">
+        <input
+          ref={inputRef}
+          type="text"
+          data-testid="history-checkpoint-name-input"
+          value={labelDraft}
+          onChange={(event) => setLabelDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              void handleSaveCheckpoint();
+            }
+          }}
+          placeholder="Checkpoint name (optional)…"
+          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)]"
+        />
+        <button
+          type="button"
+          data-testid="history-save-checkpoint-btn"
+          disabled={busy || !activePageId}
+          onClick={() => void handleSaveCheckpoint()}
+          className="shrink-0 px-3 py-1.5 rounded-[6px] border border-transparent bg-[var(--accent)] text-[12px] font-medium text-[#0F1013] hover:bg-[var(--accent-hover)] active:scale-[0.98] disabled:opacity-45 cursor-pointer transition-[transform,background-color] duration-[140ms]"
+        >
+          Save checkpoint
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-[270px_1fr] h-[360px]">
+        <div
+          data-testid="history-version-list"
+          className="overflow-y-auto p-2 border-b md:border-b-0 md:border-r border-[var(--line)] flex flex-col gap-1"
+        >
+          {loading ? (
+            <div className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
+              Loading versions…
+            </div>
+          ) : versions.length === 0 ? (
+            <div className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
+              No saved versions yet. Press Ctrl+S or save a checkpoint above.
+            </div>
+          ) : (
+            versions.map((ver) => {
+              const selected = ver.id === selectedId;
+              const confirming = ver.id === confirmingId;
+              return (
+                <div
+                  key={ver.id}
+                  data-testid={`history-version-${ver.id}`}
+                  aria-current={selected ? 'true' : undefined}
+                  className={`px-2.5 py-2 rounded-[6px] border flex items-center justify-between gap-2 transition-colors duration-[120ms] ${
+                    selected
+                      ? 'border-[var(--accent)] bg-[var(--bg-selected)]'
+                      : 'border-[var(--line)] bg-[var(--bg-page)] hover:bg-[var(--bg-hover)]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    data-testid={`history-select-btn-${ver.id}`}
+                    onClick={() => {
+                      setSelectedId(ver.id);
+                      setConfirmingId(null);
+                    }}
+                    className="min-w-0 flex flex-1 flex-col items-start gap-0.5 border-0 bg-transparent p-0 text-left cursor-pointer"
                   >
-                    <button
-                      type="button"
-                      data-testid={`history-select-btn-${ver.id}`}
-                      onClick={() => {
-                        setSelectedId(ver.id);
-                        setConfirmingId(null);
-                      }}
-                      className="min-w-0 flex flex-1 flex-col items-start gap-0.5 border-0 bg-transparent p-0 text-left cursor-pointer"
+                    <span className="text-[13px] text-[var(--text)] truncate w-full">
+                      {ver.label ?? 'Snapshot'}
+                    </span>
+                    <span
+                      style={{ fontFamily: 'var(--font-code)' }}
+                      className="text-[11px] text-[var(--text-faint)] tabular-nums"
                     >
-                      <span className="text-[13px] text-[var(--text)] truncate w-full">
-                        {ver.label ?? 'Snapshot'}
-                      </span>
-                      <span
-                        style={{ fontFamily: 'var(--font-code)' }}
-                        className="text-[12px] text-[var(--text-faint)] tabular-nums"
-                      >
-                        rev {ver.rev} · {formatVersionTime(ver.createdAt)}
-                      </span>
-                    </button>
-                    {confirming ? (
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="sr-only">Replace current page?</span>
-                        <button
-                          type="button"
-                          data-testid={`history-restore-confirm-btn-${ver.id}`}
-                          disabled={busy}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void handleRestore(ver.id);
-                          }}
-                          className="shrink-0 px-2 py-1 rounded-[4px] border border-[var(--accent)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer"
-                        >
-                          Confirm
-                        </button>
-                        <button
-                          type="button"
-                          data-testid={`history-restore-cancel-btn-${ver.id}`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setConfirmingId(null);
-                          }}
-                          className="shrink-0 px-2 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
+                      rev {ver.rev} · {formatVersionTime(ver.createdAt)}
+                    </span>
+                  </button>
+                  {confirming ? (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="sr-only">Replace current page?</span>
                       <button
                         type="button"
-                        data-testid={`history-restore-btn-${ver.id}`}
+                        data-testid={`history-restore-confirm-btn-${ver.id}`}
                         disabled={busy}
                         onClick={(event) => {
                           event.stopPropagation();
-                          setSelectedId(ver.id);
-                          setConfirmingId(ver.id);
+                          void handleRestore(ver.id);
                         }}
-                        className="shrink-0 px-2.5 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] hover:border-[var(--accent)] disabled:opacity-50 cursor-pointer"
+                        className="shrink-0 px-2 py-1 rounded-[5px] border border-transparent bg-[var(--accent)] text-[12px] font-medium text-[#0F1013] hover:bg-[var(--accent-hover)] active:scale-[0.98] disabled:opacity-50 cursor-pointer transition-[transform,background-color] duration-[140ms]"
                       >
-                        Restore
+                        Confirm
                       </button>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          <div
-            data-testid="history-preview"
-            className="overflow-y-auto p-3 bg-[var(--bg-page)] flex flex-col gap-3 min-w-0"
-          >
-            {selectedVersion === null ? (
-              <div className="py-8 text-center text-[13px] text-[var(--text-muted)]">
-                Select a version to preview and restore it.
-              </div>
-            ) : previewLoading ? (
-              <div className="py-8 text-center text-[13px] text-[var(--text-muted)]">
-                Loading preview…
-              </div>
-            ) : snapshot !== null ? (
-              <>
-                <div className="pb-2 border-b border-[var(--line)] flex flex-col gap-1">
-                  <h3 className="m-0 text-[14px] font-semibold text-[var(--text)] truncate">
-                    {snapshot.title || 'Untitled'}
-                  </h3>
-                  <div
-                    style={{ fontFamily: 'var(--font-code)' }}
-                    className="text-[12px] text-[var(--text-faint)] tabular-nums flex flex-wrap gap-x-2"
-                  >
-                    <span>rev {snapshot.rev}</span>
-                    <span>·</span>
-                    <span>{formatVersionTime(snapshot.createdAt)}</span>
-                    <span>·</span>
-                    <span>{snapshot.inkWordCount} ink</span>
-                    <span>·</span>
-                    <span>
-                      {snapshot.sketchCount}{' '}
-                      {snapshot.sketchCount === 1 ? 'sketch' : 'sketches'}
-                    </span>
-                  </div>
+                      <button
+                        type="button"
+                        data-testid={`history-restore-cancel-btn-${ver.id}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setConfirmingId(null);
+                        }}
+                        className="shrink-0 px-2 py-1 rounded-[5px] border border-[var(--line-strong)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] active:scale-[0.98] cursor-pointer transition-[transform,border-color] duration-[140ms]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid={`history-restore-btn-${ver.id}`}
+                      disabled={busy}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setSelectedId(ver.id);
+                        setConfirmingId(ver.id);
+                      }}
+                      className="shrink-0 px-2.5 py-1 rounded-[5px] border border-[var(--line-strong)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] hover:border-[var(--accent)] active:scale-[0.98] disabled:opacity-50 cursor-pointer transition-[transform,border-color] duration-[140ms]"
+                    >
+                      Restore
+                    </button>
+                  )}
                 </div>
-                <div className="flex flex-col gap-2">
-                  {(() => {
-                    const blocks = parseDocNodes(snapshot.docJson);
-                    return blocks.length > 0 ? (
-                      renderPreviewBlocks(blocks, String(snapshot.id))
-                    ) : (
-                      <span className="text-[12px] text-[var(--text-muted)]">
-                        Empty page
-                      </span>
-                    );
-                  })()}
-                </div>
-              </>
-            ) : (
-              <div className="text-[12px] text-[var(--text-muted)]">
-                Selected: {selectedVersion.label ?? 'Snapshot'} (rev{' '}
-                {selectedVersion.rev},{' '}
-                {formatVersionTime(selectedVersion.createdAt)})
-              </div>
-            )}
-          </div>
+              );
+            })
+          )}
         </div>
 
-        <div className="px-4 py-2 border-t border-[var(--line)] flex items-center justify-between gap-3 text-[12px] text-[var(--text-faint)]">
-          <span>
-            {selectedVersion
-              ? `Selected: ${selectedVersion.label ?? 'Snapshot'} (rev ${selectedVersion.rev})`
-              : 'Select a version to restore it.'}
-          </span>
-          <span className="shrink-0">
-            Up/Down to browse, Enter to restore, Esc to close
-          </span>
+        <div
+          data-testid="history-preview"
+          className="overflow-y-auto p-3.5 bg-[var(--bg-page)] flex flex-col gap-3 min-w-0"
+        >
+          {selectedVersion === null ? (
+            <div className="py-8 text-center text-[13px] text-[var(--text-muted)]">
+              Select a version to preview and restore it.
+            </div>
+          ) : previewLoading ? (
+            <div className="py-8 text-center text-[13px] text-[var(--text-muted)]">
+              Loading preview…
+            </div>
+          ) : snapshot !== null ? (
+            <>
+              <div className="pb-2.5 border-b border-[var(--line)] flex flex-col gap-1">
+                <h3 className="m-0 text-[14px] font-semibold text-[var(--text)] truncate">
+                  {snapshot.title || 'Untitled'}
+                </h3>
+                <div
+                  style={{ fontFamily: 'var(--font-code)' }}
+                  className="text-[12px] text-[var(--text-faint)] tabular-nums flex flex-wrap gap-x-2"
+                >
+                  <span>rev {snapshot.rev}</span>
+                  <span>·</span>
+                  <span>{formatVersionTime(snapshot.createdAt)}</span>
+                  <span>·</span>
+                  <span>{snapshot.inkWordCount} ink</span>
+                  <span>·</span>
+                  <span>
+                    {snapshot.sketchCount}{' '}
+                    {snapshot.sketchCount === 1 ? 'sketch' : 'sketches'}
+                  </span>
+                </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                {(() => {
+                  const blocks = parseDocNodes(snapshot.docJson);
+                  return blocks.length > 0 ? (
+                    renderPreviewBlocks(blocks, String(snapshot.id))
+                  ) : (
+                    <span className="text-[12px] text-[var(--text-muted)]">
+                      Empty page
+                    </span>
+                  );
+                })()}
+              </div>
+            </>
+          ) : (
+            <div className="text-[12px] text-[var(--text-muted)]">
+              Selected: {selectedVersion.label ?? 'Snapshot'} (rev{' '}
+              {selectedVersion.rev},{' '}
+              {formatVersionTime(selectedVersion.createdAt)})
+            </div>
+          )}
         </div>
       </div>
-    </div>
+
+      <div className="px-4 py-2 border-t border-[var(--line)] bg-[var(--bg-page)] flex items-center justify-between gap-3 text-[12px] text-[var(--text-faint)]">
+        <span className="truncate">
+          {selectedVersion
+            ? `Selected: ${selectedVersion.label ?? 'Snapshot'} (rev ${selectedVersion.rev})`
+            : 'Select a version to restore it.'}
+        </span>
+        <span className="shrink-0 inline-flex items-center gap-2">
+          <span className="inline-flex items-center gap-1">
+            <AtelierKeycap chord="ArrowUp" />
+            <AtelierKeycap chord="ArrowDown" />
+            <span>browse</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <AtelierKeycap chord="Enter" />
+            <span>restore</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <AtelierKeycap chord="Escape" />
+            <span>close</span>
+          </span>
+        </span>
+      </div>
+    </AtelierModal>
   );
 }

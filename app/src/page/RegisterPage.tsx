@@ -33,6 +33,7 @@ import { useSettingsStore } from '../stores/settingsStore';
 import { useTreeStore } from '../stores/treeStore';
 import { pointInPolygon } from '../strip/inkEngine';
 import { WritingStrip } from '../strip/WritingStrip';
+import { ExpandIcon, SearchIcon } from '../theme/icons';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { PageHeader } from './PageHeader';
 import { SavedIndicator } from './SavedIndicator';
@@ -548,7 +549,7 @@ export function RegisterPage() {
   return (
     <div
       data-mode={mode}
-      className="relative flex flex-col h-full min-h-0 bg-[var(--bg-page)]"
+      className="relative flex flex-col h-full min-h-0 bg-[var(--bg-app)]"
     >
       {(hasIntegrityWarning ||
         (saveStatus === 'error' && saveError !== null) ||
@@ -572,7 +573,7 @@ export function RegisterPage() {
                   onClick={() => void restoreBackup()}
                   className="px-2 py-0.5 rounded-[6px] border border-[var(--mode-draw)] text-[var(--mode-draw)] hover:bg-[var(--bg-app)]"
                 >
-                  Restore Latest Backup
+                  Restore latest backup
                 </button>
               </div>
             </div>
@@ -679,7 +680,7 @@ export function RegisterPage() {
 
       <div
         data-testid="page-toolbar"
-        className="h-[40px] shrink-0 px-4 flex items-center justify-end gap-3 text-[12px] text-[var(--text-muted)]"
+        className="h-[44px] shrink-0 px-4 flex items-center justify-end gap-2.5 text-[12px] text-[var(--text-muted)] bg-[var(--bg-app)]"
       >
         {activePage !== null && activeNotebook !== null && (
           <label className="flex items-center gap-1.5">
@@ -694,7 +695,7 @@ export function RegisterPage() {
                   void setNotebookRuleSpacing(activeNotebook.id, next);
                 }
               }}
-              className="px-1.5 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text-muted)]"
+              className="h-[28px] px-2 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-raised)] text-[12px] tabular-nums text-[var(--text-muted)] hover:text-[var(--text)] transition-colors duration-[140ms] cursor-pointer"
             >
               {RULE_SPACING_OPTIONS.map((spacing) => (
                 <option key={spacing} value={spacing}>
@@ -712,7 +713,7 @@ export function RegisterPage() {
             onClick={zoomReset}
             title="Reset zoom (Ctrl+0)"
             style={{ fontFamily: 'var(--font-code)' }}
-            className="px-1.5 py-0.5 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text)]"
+            className="h-[28px] px-2 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-raised)] text-[11px] tabular-nums text-[var(--text-muted)] hover:text-[var(--text)] transition-[color,transform] duration-[140ms] active:scale-[0.97] cursor-pointer"
           >
             {Math.round(zoom * 100)}%
           </button>
@@ -723,39 +724,18 @@ export function RegisterPage() {
           aria-label="Search"
           data-testid="toolbar-search-btn"
           onClick={() => useEditorUiStore.getState().setSearchModalOpen(true)}
-          className="w-[28px] h-[28px] flex items-center justify-center rounded-[4px] bg-transparent border-0 text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
+          className="w-[28px] h-[28px] flex items-center justify-center rounded-[6px] bg-transparent border-0 text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--bg-hover)] transition-[color,background-color,transform] duration-[140ms] active:scale-[0.97] cursor-pointer"
         >
-          <svg
-            aria-hidden="true"
-            width="14"
-            height="14"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.4"
-          >
-            <circle cx="6.5" cy="6.5" r="4.5" />
-            <path d="M10 10l4 4" />
-          </svg>
+          <SearchIcon size={14} />
         </button>
         <button
           type="button"
           aria-label="Full page"
           data-testid="toolbar-fullpage-btn"
           onClick={() => useModeStore.getState().toggleFullPage()}
-          className="w-[28px] h-[28px] flex items-center justify-center rounded-[4px] bg-transparent border-0 text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
+          className="w-[28px] h-[28px] flex items-center justify-center rounded-[6px] bg-transparent border-0 text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--bg-hover)] transition-[color,background-color,transform] duration-[140ms] active:scale-[0.97] cursor-pointer"
         >
-          <svg
-            aria-hidden="true"
-            width="14"
-            height="14"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.4"
-          >
-            <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
-          </svg>
+          <ExpandIcon size={14} />
         </button>
       </div>
 
@@ -820,7 +800,7 @@ export function RegisterPage() {
                   '--rule-spacing': `${ruleSpacing}px`,
                 } as React.CSSProperties
               }
-              className="relative shrink-0 bg-[var(--bg-page)] pl-[84px] pr-[32px] pt-6 pb-10"
+              className="relative shrink-0 bg-[var(--bg-page)] border border-[var(--line)] rounded-[4px] pl-[84px] pr-[36px] pt-7 pb-12"
             >
               <div
                 data-testid="register-margin-line"
@@ -895,7 +875,7 @@ export function RegisterPage() {
                           }
                           void usePageStore.getState().openPage(link.pageId);
                         }}
-                        className="px-2.5 py-1 rounded-[6px] border border-[#272A30] bg-[#1B1D21] text-[12px] text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer flex items-center gap-1.5"
+                        className="px-2.5 py-1 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-[color,border-color,transform] duration-[140ms] active:scale-[0.98] cursor-pointer flex items-center gap-1.5"
                       >
                         <span className="truncate">
                           {link.title || 'Untitled'}
@@ -928,7 +908,10 @@ export function RegisterPage() {
       {chordState !== null && (
         <div
           data-testid="chord-indicator-pill"
-          style={{ fontFamily: 'var(--font-code)' }}
+          style={{
+            fontFamily: 'var(--font-code)',
+            boxShadow: 'var(--shadow-elevated)',
+          }}
           className="fixed bottom-4 right-4 z-40 px-3 py-1.5 rounded-[6px] border border-[var(--accent)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)]"
         >
           {chordState} → K Key · C Complexity · E Edge · M Mistake · N Note ·

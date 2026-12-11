@@ -17,7 +17,7 @@ fn apply_window_backdrop(app: &tauri::App) {
     #[cfg(not(windows))]
     let mica_applied = false;
     if !mica_applied {
-        let _ = window.set_background_color(Some(tauri::window::Color(17, 13, 24, 255)));
+        let _ = window.set_background_color(Some(tauri::window::Color(15, 16, 19, 255)));
     }
 }
 

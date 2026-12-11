@@ -38,7 +38,7 @@ export const sumiTheme = defineTheme({
     '--color-background-muted': ['#16181D', '#16181D'],
     '--color-text-primary': ['#ECEAE4', '#ECEAE4'],
     '--color-text-secondary': ['#A4A7B2', '#A4A7B2'],
-    '--color-text-disabled': ['#6F7380', '#6F7380'],
+    '--color-text-disabled': ['#8C909E', '#8C909E'],
     '--color-text-accent': ['#B7A4F7', '#B7A4F7'],
     '--color-border': ['#262932', '#262932'],
     '--color-border-emphasized': ['#343846', '#343846'],

@@ -28,6 +28,7 @@ import {
   useSettingsStore,
 } from '../stores/settingsStore';
 import { type InkColor, useSizeStore } from '../stores/sizeStore';
+import { HighlighterIcon, PenNibIcon } from '../theme/icons';
 import {
   decodeStrokes,
   encodeStrokes,
@@ -270,6 +271,7 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
   const maxWorldXRef = useRef(0);
 
   const pauseTimerRef = useRef<number | null>(null);
+  const commitPulseTimerRef = useRef<number | null>(null);
   const draftDirtyRef = useRef(false);
   const committingRef = useRef(false);
   const mountedRef = useRef(true);
@@ -299,6 +301,23 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
       window.clearTimeout(pauseTimerRef.current);
       pauseTimerRef.current = null;
     }
+  }, []);
+
+  const triggerCommitPulse = useCallback(() => {
+    const stripEl = stripRef.current;
+    if (!stripEl) {
+      return;
+    }
+    if (commitPulseTimerRef.current !== null) {
+      window.clearTimeout(commitPulseTimerRef.current);
+    }
+    stripEl.removeAttribute('data-commit-pulse');
+    void stripEl.offsetWidth;
+    stripEl.setAttribute('data-commit-pulse', 'true');
+    commitPulseTimerRef.current = window.setTimeout(() => {
+      commitPulseTimerRef.current = null;
+      stripRef.current?.removeAttribute('data-commit-pulse');
+    }, 280);
   }, []);
 
   const clearStripInternal = useCallback(
@@ -420,6 +439,7 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
             cursor += share;
           }
           lastCommittedRef.current = spans;
+          triggerCommitPulse();
         }
 
         if (currentPageId === pageIdRef.current) {
@@ -433,7 +453,7 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
         committingRef.current = false;
       }
     },
-    [clearPauseTimer, clearStripInternal],
+    [clearPauseTimer, clearStripInternal, triggerCommitPulse],
   );
 
   const armPauseTimer = useCallback(() => {
@@ -744,6 +764,10 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (commitPulseTimerRef.current !== null) {
+        window.clearTimeout(commitPulseTimerRef.current);
+        commitPulseTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -828,8 +852,13 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
       data-scroll-offset="0"
       aria-label="Writing strip"
       style={{ height: 'max(220px, 33vh)' }}
-      className="ink-surface shrink-0 relative w-full border-t border-[var(--line)] bg-[var(--bg-raised)] overflow-hidden"
+      className="ink-surface atelier-desk-tray shrink-0 relative w-full border-t border-[var(--line-strong)] bg-[var(--bg-pane2)] overflow-hidden"
     >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 h-6 left-[56px] w-px bg-[var(--margin)] opacity-60"
+      />
+
       <div
         ref={scrollLayerRef}
         data-testid="strip-scroll-layer"
@@ -845,7 +874,7 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
         <div
           data-testid="strip-baseline-guide"
           style={{ top: '72%' }}
-          className="absolute left-0 right-0 h-px bg-[var(--line)]"
+          className="absolute left-0 right-0 h-px bg-[var(--line-strong)]"
         />
       </div>
 
@@ -866,14 +895,25 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
         }}
       />
 
-      <div className="absolute top-3 right-4 z-10 flex items-center gap-2">
+      <span className="pointer-events-none select-none absolute bottom-2.5 left-4 z-10 text-[12px] tracking-[0.02em] text-[var(--text-faint)]">
+        Ink Desk
+      </span>
+
+      <div
+        style={{
+          boxShadow:
+            'inset 0 1px 0 var(--surface-highlight), var(--shadow-sheet)',
+        }}
+        className="absolute top-3 right-4 z-10 flex items-center gap-1.5 p-1 rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-raised)]"
+      >
         <fieldset
-          className="m-0 flex items-center gap-1 px-1.5 py-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-app)]"
+          className="m-0 p-0 border-0 flex items-center gap-1"
           aria-label="Ink colors"
         >
           {STRIP_COLOR_CHOICES.map((colorIdx) => {
             const active = color === colorIdx;
             const colorTitle = inkColorTitle(colorIdx);
+            const Icon = colorIdx === 3 ? HighlighterIcon : PenNibIcon;
             return (
               <button
                 key={colorIdx}
@@ -888,41 +928,41 @@ export function WritingStrip({ pageId, ruleSpacing }: WritingStripProps) {
                     colorIdx,
                   );
                 }}
-                className="w-6 h-6 rounded-full border p-0 flex items-center justify-center bg-transparent transition-[border-color] duration-[160ms] cursor-pointer"
+                className={`w-6 h-6 rounded-[6px] border p-0 flex items-center justify-center transition-[color,background-color,border-color,transform] duration-[160ms] active:scale-[0.97] cursor-pointer ${
+                  active
+                    ? 'bg-[var(--accent-subtle)]'
+                    : 'bg-transparent hover:bg-[var(--bg-hover)]'
+                }`}
                 style={{
                   borderColor: active ? 'var(--accent)' : 'transparent',
+                  color: INK_COLOR_CSS[colorIdx],
                 }}
               >
-                <span
-                  aria-hidden="true"
-                  className="w-3 h-3 rounded-full block transition-opacity duration-[160ms]"
-                  style={{
-                    backgroundColor: INK_COLOR_CSS[colorIdx],
-                    opacity: colorIdx === 3 ? 0.5 : 1,
-                  }}
-                />
+                <Icon size={13} />
               </button>
             );
           })}
         </fieldset>
+
+        <span aria-hidden="true" className="w-px h-4 bg-[var(--line)]" />
 
         <button
           type="button"
           data-testid="strip-clear-btn"
           onClick={() => clearStripInternal(true)}
           title={`Clear strip (${formatShortcutLabel(getEffectiveShortcut('strip.clear')) || 'Esc'})`}
-          className="px-2 py-0.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-app)] text-[12px] tabular-nums text-[var(--text-muted)] hover:text-[var(--text)] transition-colors duration-[160ms] cursor-pointer"
+          className="h-6 px-2 rounded-[6px] border border-transparent bg-transparent text-[12px] tabular-nums text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--bg-hover)] transition-[color,background-color,transform] duration-[160ms] active:scale-[0.97] cursor-pointer"
         >
           Clear
         </button>
 
         <div
           data-testid="strip-mode-badge"
-          className="pointer-events-none px-2.5 py-0.5 rounded-[6px] border text-[12px] tabular-nums transition-colors duration-[160ms]"
+          className="pointer-events-none h-6 px-2 rounded-[6px] border text-[12px] font-medium tabular-nums inline-flex items-center transition-colors duration-[160ms]"
           style={{
             borderColor: modeMeta.color,
             color: modeMeta.color,
-            backgroundColor: 'var(--bg-app)',
+            backgroundColor: 'var(--bg-code)',
           }}
         >
           {sizeLabel} · {modeMeta.word}

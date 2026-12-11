@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEditorUiStore } from '../stores/editorUiStore';
 import { useInkStore } from '../stores/inkStore';
 import { usePageStore } from '../stores/pageStore';
+import { SearchIcon } from '../theme/icons';
+import { AtelierModal } from './AtelierModal';
 import { scrollElementIntoViewSafe } from './pageCatalog';
 
 export interface TocModalProps {
@@ -138,12 +140,6 @@ export function TocModal({ open, onClose }: TocModalProps) {
       return;
     }
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-        return;
-      }
       if (filtered.length === 0) {
         return;
       }
@@ -170,99 +166,91 @@ export function TocModal({ open, onClose }: TocModalProps) {
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [open, filtered, selectedIndex, onClose, jumpToHeading]);
+  }, [open, filtered, selectedIndex, jumpToHeading]);
 
   if (!open) {
     return null;
   }
 
   return (
-    <div
-      data-testid="toc-modal-backdrop"
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[20vh]"
+    <AtelierModal
+      open={open}
+      onClose={onClose}
+      ariaLabel="Table of contents"
+      testId="toc-modal"
+      backdropTestId="toc-modal-backdrop"
+      width="560px"
+      topOffset="pt-[18vh]"
+      closeLabel="Close table of contents"
     >
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label="Close table of contents"
-        onClick={onClose}
-        className="fixed inset-0 border-0 p-0 bg-[rgba(14,15,17,0.72)] cursor-default"
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Table of contents"
-        data-testid="toc-modal"
-        style={{ width: '560px', maxWidth: 'calc(100vw - 32px)' }}
-        className="relative z-10 rounded-[8px] border border-[var(--line)] bg-[var(--bg-raised)] text-[var(--text)] overflow-hidden"
-      >
-        <div className="border-b border-[var(--line)] px-3 py-2">
-          <input
-            ref={inputRef}
-            type="text"
-            data-testid="toc-modal-input"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setSelectedIndex(0);
-            }}
-            placeholder="Filter headings…"
-            className="w-full bg-transparent border-0 p-0 text-[14px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none"
-          />
-        </div>
-
-        <div
-          ref={listRef}
-          data-testid="toc-modal-list"
-          className="max-h-[340px] overflow-y-auto p-1.5 flex flex-col gap-0.5"
-        >
-          {filtered.length === 0 ? (
-            <div className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
-              No headings on this page. Use Ctrl+3 or Ctrl+4 to add headings.
-            </div>
-          ) : (
-            filtered.map((item, index) => {
-              const isSelected = index === selectedIndex;
-              return (
-                <button
-                  key={`${item.blockId}-${item.pos}`}
-                  type="button"
-                  data-index={index}
-                  data-testid={`toc-item-${item.blockId}`}
-                  data-heading-level={String(item.level)}
-                  onMouseEnter={() => setSelectedIndex(index)}
-                  onClick={() => jumpToHeading(item)}
-                  style={{
-                    backgroundColor: isSelected
-                      ? 'var(--bg-page)'
-                      : 'transparent',
-                    paddingLeft: item.level === 1 ? '10px' : '24px',
-                  }}
-                  className="w-full pr-2.5 py-1.5 rounded-[4px] border-0 flex items-center justify-between gap-3 text-left cursor-pointer"
-                >
-                  <span
-                    className={
-                      isSelected
-                        ? 'text-[13px] text-[var(--accent)] truncate'
-                        : item.level === 1
-                          ? 'text-[13px] font-semibold text-[var(--text)] truncate'
-                          : 'text-[13px] text-[var(--text)] truncate'
-                    }
-                  >
-                    {item.text}
-                  </span>
-                  <span
-                    style={{ fontFamily: 'var(--font-code)' }}
-                    className="shrink-0 text-[11px] text-[var(--text-faint)]"
-                  >
-                    H{item.level}
-                  </span>
-                </button>
-              );
-            })
-          )}
-        </div>
+      <div className="px-3.5 py-2.5 border-b border-[var(--line)] focus-within:border-[var(--accent)] flex items-center gap-2.5 transition-colors duration-[140ms]">
+        <SearchIcon size={15} className="shrink-0 text-[var(--text-faint)]" />
+        <input
+          ref={inputRef}
+          type="text"
+          data-testid="toc-modal-input"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setSelectedIndex(0);
+          }}
+          placeholder="Filter headings…"
+          className="w-full bg-transparent border-0 p-0 text-[14px] text-[var(--text)] placeholder:text-[var(--text-faint)] outline-none focus:outline-none focus-visible:outline-none"
+        />
       </div>
-    </div>
+
+      <div
+        ref={listRef}
+        data-testid="toc-modal-list"
+        className="max-h-[340px] overflow-y-auto p-1.5 flex flex-col gap-0.5"
+      >
+        {filtered.length === 0 ? (
+          <div className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
+            No headings on this page. Use Ctrl+3 or Ctrl+4 to add headings.
+          </div>
+        ) : (
+          filtered.map((item, index) => {
+            const isSelected = index === selectedIndex;
+            return (
+              <button
+                key={`${item.blockId}-${item.pos}`}
+                type="button"
+                data-index={index}
+                data-testid={`toc-item-${item.blockId}`}
+                data-heading-level={String(item.level)}
+                onMouseEnter={() => setSelectedIndex(index)}
+                onClick={() => jumpToHeading(item)}
+                style={{
+                  paddingLeft: item.level === 1 ? '10px' : '24px',
+                }}
+                className={`w-full pr-2.5 py-1.5 rounded-[6px] border-0 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors duration-[120ms] ${
+                  isSelected
+                    ? 'bg-[var(--bg-selected)] text-[var(--text)]'
+                    : 'bg-transparent hover:bg-[var(--bg-hover)] text-[var(--text)]'
+                }`}
+              >
+                <span
+                  className={
+                    isSelected
+                      ? 'text-[13px] font-medium text-[var(--text)] truncate'
+                      : item.level === 1
+                        ? 'text-[13px] font-semibold text-[var(--text)] truncate'
+                        : 'text-[13px] text-[var(--text)] truncate'
+                  }
+                >
+                  {item.text}
+                </span>
+                <span
+                  style={{ fontFamily: 'var(--font-code)' }}
+                  className="shrink-0 text-[11px] text-[var(--text-faint)] tabular-nums"
+                >
+                  H{item.level}
+                </span>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </AtelierModal>
   );
 }

@@ -4,6 +4,7 @@ import {
   type ReactNodeViewProps,
 } from '@tiptap/react';
 import { AnchoredSketchLayer } from '../../draw/AnchoredSketchLayer';
+import { ChevronRightIcon } from '../../theme/icons';
 
 export function ToggleView({ node, updateAttributes }: ReactNodeViewProps) {
   const blockId = typeof node.attrs.id === 'string' ? node.attrs.id : '';
@@ -30,9 +31,16 @@ export function ToggleView({ node, updateAttributes }: ReactNodeViewProps) {
           aria-expanded={open}
           aria-label={open ? 'Collapse toggle' : 'Expand toggle'}
           onClick={() => updateAttributes({ open: !open })}
-          className="w-5 h-5 shrink-0 flex items-center justify-center rounded-[4px] border border-transparent bg-transparent text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--bg-raised)] cursor-pointer"
+          className="w-5 h-5 shrink-0 flex items-center justify-center rounded-[5px] border border-transparent bg-transparent text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--bg-raised)] transition-[color,background-color,transform] duration-[140ms] active:scale-[0.95] cursor-pointer"
         >
-          {open ? '▾' : '▸'}
+          <ChevronRightIcon
+            size={14}
+            style={{
+              transform: open ? 'rotate(90deg)' : 'rotate(0deg)',
+              transitionTimingFunction: 'var(--ease-atelier)',
+            }}
+            className="transition-transform duration-[140ms]"
+          />
         </button>
 
         <input

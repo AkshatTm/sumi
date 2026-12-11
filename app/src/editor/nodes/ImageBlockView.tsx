@@ -98,7 +98,7 @@ export function ImageBlockView({ node, updateAttributes }: ReactNodeViewProps) {
         {failed && (
           <div
             data-testid="image-block-error"
-            className="px-3 py-2 text-[12px] text-[var(--text-muted)] border border-[var(--line)] rounded-[4px]"
+            className="px-3 py-2 text-[12px] text-[var(--text-muted)] border border-[var(--line-strong)] bg-[var(--bg-raised)] rounded-[6px]"
           >
             Image unavailable
           </div>
@@ -111,7 +111,7 @@ export function ImageBlockView({ node, updateAttributes }: ReactNodeViewProps) {
             draggable={false}
             data-testid="image-block-img"
             style={{ width: shownWidth === null ? undefined : '100%' }}
-            className="block max-w-full h-auto border border-transparent group-hover:border-[var(--line)]"
+            className="block max-w-full h-auto rounded-[6px] border border-transparent group-hover:border-[var(--line-strong)] transition-[border-color] duration-[140ms]"
           />
         )}
         <button
@@ -119,15 +119,22 @@ export function ImageBlockView({ node, updateAttributes }: ReactNodeViewProps) {
           aria-label="Resize image"
           data-testid="image-resize-handle"
           onPointerDown={startResize}
-          style={{
-            width: '12px',
-            height: '12px',
-            cursor: 'nwse-resize',
-            borderRight: '2px solid var(--accent)',
-            borderBottom: '2px solid var(--accent)',
-          }}
-          className="absolute right-0 bottom-0 p-0 bg-transparent opacity-0 group-hover:opacity-100"
-        />
+          style={{ cursor: 'nwse-resize' }}
+          className="absolute right-1.5 bottom-1.5 w-4 h-4 p-0 flex items-center justify-center rounded-[4px] border border-[var(--line-strong)] bg-[var(--bg-raised)] opacity-0 group-hover:opacity-100 transition-[opacity,transform] duration-[140ms] active:scale-[0.95]"
+        >
+          <svg
+            aria-hidden="true"
+            width="8"
+            height="8"
+            viewBox="0 0 8 8"
+            fill="none"
+            stroke="var(--accent)"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          >
+            <path d="M2 7L7 2M5 7L7 5" />
+          </svg>
+        </button>
       </div>
     </NodeViewWrapper>
   );

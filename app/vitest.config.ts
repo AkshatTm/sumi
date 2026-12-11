@@ -17,5 +17,6 @@ export default defineConfig({
     globals: true,
     include: ['tests/**/*.test.{ts,tsx}'],
     testTimeout: 15000,
+    maxWorkers: 4,
   },
 });
