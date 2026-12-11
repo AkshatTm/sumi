@@ -1,3 +1,4 @@
+import { CheckIcon } from '../theme/icons';
 import { useSavedStore } from './savedStore';
 
 export function SavedIndicator() {
@@ -10,9 +11,10 @@ export function SavedIndicator() {
       data-testid="saved-indicator"
       role="status"
       style={{ color: 'var(--saved)' }}
-      className="text-[12px]"
+      className="inline-flex items-center gap-1 text-[12px] font-medium tabular-nums"
     >
-      Saved
+      <CheckIcon size={12} />
+      <span>Saved</span>
     </span>
   );
 }

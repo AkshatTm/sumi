@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEditorUiStore } from '../stores/editorUiStore';
 import { usePageStore } from '../stores/pageStore';
 import { useTreeStore } from '../stores/treeStore';
+import { SearchIcon } from '../theme/icons';
+import { AtelierModal } from './AtelierModal';
 import {
   buildPageCatalog,
   fuzzyMatchScore,
@@ -114,12 +116,6 @@ export function PageLinkModal({ open, onClose }: PageLinkModalProps) {
       return;
     }
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-        return;
-      }
       if (filtered.length === 0) {
         return;
       }
@@ -146,92 +142,82 @@ export function PageLinkModal({ open, onClose }: PageLinkModalProps) {
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [open, filtered, selectedIndex, onClose, insertLinkToPage]);
+  }, [open, filtered, selectedIndex, insertLinkToPage]);
 
   if (!open) {
     return null;
   }
 
   return (
-    <div
-      data-testid="page-link-modal-backdrop"
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[20vh]"
+    <AtelierModal
+      open={open}
+      onClose={onClose}
+      ariaLabel="Insert page link"
+      testId="page-link-modal"
+      backdropTestId="page-link-modal-backdrop"
+      width="560px"
+      topOffset="pt-[18vh]"
+      closeLabel="Close insert page link"
     >
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label="Close insert page link"
-        onClick={onClose}
-        className="fixed inset-0 border-0 p-0 bg-[rgba(14,15,17,0.72)] cursor-default"
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Insert page link"
-        data-testid="page-link-modal"
-        style={{ width: '560px', maxWidth: 'calc(100vw - 32px)' }}
-        className="relative z-10 rounded-[8px] border border-[var(--line)] bg-[var(--bg-raised)] text-[var(--text)] overflow-hidden"
-      >
-        <div className="border-b border-[var(--line)] px-3 py-2">
-          <input
-            ref={inputRef}
-            type="text"
-            data-testid="page-link-modal-input"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setSelectedIndex(0);
-            }}
-            placeholder="Link to page…"
-            className="w-full bg-transparent border-0 p-0 text-[14px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none"
-          />
-        </div>
-
-        <div
-          ref={listRef}
-          data-testid="page-link-modal-list"
-          className="max-h-[340px] overflow-y-auto p-1.5 flex flex-col gap-0.5"
-        >
-          {filtered.length === 0 ? (
-            <div className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
-              No matching pages.
-            </div>
-          ) : (
-            filtered.map((item, index) => {
-              const isSelected = index === selectedIndex;
-              return (
-                <button
-                  key={item.pageId}
-                  type="button"
-                  data-index={index}
-                  data-testid={`page-link-item-${item.pageId}`}
-                  onMouseEnter={() => setSelectedIndex(index)}
-                  onClick={() => insertLinkToPage(item)}
-                  style={{
-                    backgroundColor: isSelected
-                      ? 'var(--bg-page)'
-                      : 'transparent',
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded-[4px] border-0 flex items-center justify-between gap-3 text-left cursor-pointer"
-                >
-                  <span
-                    className={
-                      isSelected
-                        ? 'text-[13px] text-[var(--accent)] truncate'
-                        : 'text-[13px] text-[var(--text)] truncate'
-                    }
-                  >
-                    {item.title}
-                  </span>
-                  <span className="shrink-0 text-[12px] text-[var(--text-muted)] truncate">
-                    {item.notebookName} · {item.sectionName}
-                  </span>
-                </button>
-              );
-            })
-          )}
-        </div>
+      <div className="px-3.5 py-2.5 border-b border-[var(--line)] focus-within:border-[var(--accent)] flex items-center gap-2.5 transition-colors duration-[140ms]">
+        <SearchIcon size={15} className="shrink-0 text-[var(--text-faint)]" />
+        <input
+          ref={inputRef}
+          type="text"
+          data-testid="page-link-modal-input"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setSelectedIndex(0);
+          }}
+          placeholder="Link to page…"
+          className="w-full bg-transparent border-0 p-0 text-[14px] text-[var(--text)] placeholder:text-[var(--text-faint)] outline-none focus:outline-none focus-visible:outline-none"
+        />
       </div>
-    </div>
+
+      <div
+        ref={listRef}
+        data-testid="page-link-modal-list"
+        className="max-h-[340px] overflow-y-auto p-1.5 flex flex-col gap-0.5"
+      >
+        {filtered.length === 0 ? (
+          <div className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
+            No matching pages.
+          </div>
+        ) : (
+          filtered.map((item, index) => {
+            const isSelected = index === selectedIndex;
+            return (
+              <button
+                key={item.pageId}
+                type="button"
+                data-index={index}
+                data-testid={`page-link-item-${item.pageId}`}
+                onMouseEnter={() => setSelectedIndex(index)}
+                onClick={() => insertLinkToPage(item)}
+                className={`w-full px-2.5 py-1.5 rounded-[6px] border-0 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors duration-[120ms] ${
+                  isSelected
+                    ? 'bg-[var(--bg-selected)] text-[var(--text)]'
+                    : 'bg-transparent hover:bg-[var(--bg-hover)] text-[var(--text)]'
+                }`}
+              >
+                <span
+                  className={`text-[13px] truncate ${
+                    isSelected
+                      ? 'font-medium text-[var(--text)]'
+                      : 'text-[var(--text)]'
+                  }`}
+                >
+                  {item.title}
+                </span>
+                <span className="shrink-0 text-[12px] text-[var(--text-muted)] truncate">
+                  {item.notebookName} · {item.sectionName}
+                </span>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </AtelierModal>
   );
 }

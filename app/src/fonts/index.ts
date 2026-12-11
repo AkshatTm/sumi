@@ -173,9 +173,13 @@ function stackFor(
 
 export function applyNotebookFonts(fonts: NotebookFontChoice): void {
   const root = document.documentElement;
+  const pageStack = stackFor(PAGE_FONTS, fonts.fontFamily, DEFAULT_PAGE_FONT);
+  root.style.setProperty('--font-page', pageStack);
   root.style.setProperty(
-    '--font-page',
-    stackFor(PAGE_FONTS, fonts.fontFamily, DEFAULT_PAGE_FONT),
+    '--font-page-display',
+    fonts.fontFamily === DEFAULT_PAGE_FONT
+      ? '"Source Serif 4", Georgia, serif'
+      : pageStack,
   );
   root.style.setProperty(
     '--font-code',

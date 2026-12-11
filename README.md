@@ -48,7 +48,7 @@ Everything stays in a single SQLite file on your own disk. Sumi never goes onlin
 - Templates for an algorithm topic, a Rust concept or a system design page
 - Star pages to revise later, and go back and forward through the pages you visited
 - Version history, a 30-day trash and a daily backup that keeps the last 14 copies
-- Export to Markdown with SVG images (it opens as an Obsidian vault), or a page to HTML or PDF
+- Export to Markdown with SVG images (it opens as an Obsidian vault), or pages and whole notebooks to HTML or PDF
 
 <p align="center">
   <img src="docs/assets/screenshot-palette.jpg" alt="The command palette filtered to insert commands" width="440" />
@@ -57,7 +57,7 @@ Everything stays in a single SQLite file on your own disk. Sumi never goes onlin
 
 ## Install
 
-1. Download `Sumi_1.0.1_x64-setup.exe` from the [latest release](https://github.com/AkshatTm/sumi/releases/latest).
+1. Download `Sumi_1.1.0_x64-setup.exe` from the [latest release](https://github.com/AkshatTm/sumi/releases/latest).
 2. Run it. It installs for your user account only, so no admin rights are needed.
 
 The installer isn't code-signed yet, so Windows SmartScreen will probably warn you. Click **More info**, then **Run anyway**.

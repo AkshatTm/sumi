@@ -5,8 +5,10 @@ use ink_core::{Point, Stroke};
 use serde_json::{json, Value};
 use sumi_lib::db::models::{InkWordRecord, SavePagePayload, SketchRecord};
 use sumi_lib::db::Database;
+use sumi_lib::error::BackendError;
 use sumi_lib::export::{
-    build_page_html, export_notebook_markdown, export_page_html, export_page_markdown,
+    build_notebook_html, build_page_html, export_notebook_markdown, export_page_html,
+    export_page_markdown, notebook_pdf_target_path,
 };
 
 struct TempDirGuard {
@@ -303,4 +305,76 @@ fn export_rejects_empty_destination() {
     let seeded = seed_dsa(&mut db);
     assert!(export_page_markdown(&db, &seeded.array_page, "  ").is_err());
     assert!(export_notebook_markdown(&db, "missing", "somewhere").is_err());
+}
+
+#[test]
+fn notebook_html_includes_sections_pages_ink_images_and_page_breaks() {
+    let temp = TempDirGuard::new("notebook-html");
+    let mut db = Database::open(&temp.db_path()).unwrap();
+    let seeded = seed_dsa(&mut db);
+
+    let png_bytes = vec![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 1];
+    let image_id = db
+        .save_image(
+            seeded.array_page.clone(),
+            "image/png".to_owned(),
+            4,
+            4,
+            png_bytes,
+        )
+        .unwrap();
+    let page = db.get_page(seeded.array_page.clone()).unwrap();
+    let mut doc: Value = serde_json::from_str(&page.doc_json).unwrap();
+    doc["content"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"type": "image", "attrs": {"imageId": image_id, "width": 120}}));
+    save(&mut db, &seeded.array_page, doc, vec![], vec![]);
+
+    let html = build_notebook_html(&db, &seeded.notebook_id).unwrap();
+    assert!(html.starts_with("<!DOCTYPE html>"));
+    assert!(html.contains("<title>DSA</title>"));
+    assert!(html.contains("<h1>DSA</h1>"));
+    assert!(html.contains(
+        "@media print { .notebook-page + .notebook-page { break-before: page; page-break-before: always; } }"
+    ));
+    assert!(html.contains("data-section=\"Arrays\""));
+    assert!(html.contains("data-section=\"Trees\""));
+    assert!(html.contains("<div class=\"notebook-section-label\">Arrays</div>"));
+    assert!(html.contains("<div class=\"notebook-section-label\">Trees</div>"));
+    assert!(html.contains("<h2>Two Sum</h2>"));
+    assert!(html.contains("<h2>Sliding Window</h2>"));
+    assert!(html.contains("<h2>Binary Search / Trees</h2>"));
+    assert!(html.contains("Tree notes"));
+    assert!(html.contains("Window notes"));
+    assert_eq!(html.matches("<svg ").count(), 2);
+    assert!(html.contains("data:image/png;base64,"));
+
+    assert!(matches!(
+        build_notebook_html(&db, "missing-notebook"),
+        Err(BackendError::NotFound(_))
+    ));
+}
+
+#[test]
+fn notebook_pdf_target_path_creates_dest_and_rejects_missing_notebook() {
+    let temp = TempDirGuard::new("notebook-pdf-path");
+    let db = Database::open(&temp.db_path()).unwrap();
+    let notebook_id = db
+        .create_notebook("Systems / Notes".to_owned(), None)
+        .unwrap();
+
+    let dest = temp.out_dir().join("nested");
+    let target = notebook_pdf_target_path(&db, &notebook_id, dest.to_str().unwrap()).unwrap();
+    assert_eq!(target, dest.join("Systems _ Notes.pdf"));
+    assert!(dest.is_dir());
+
+    assert!(matches!(
+        notebook_pdf_target_path(&db, "missing-notebook", dest.to_str().unwrap()),
+        Err(BackendError::NotFound(_))
+    ));
+    assert!(matches!(
+        notebook_pdf_target_path(&db, &notebook_id, "   "),
+        Err(BackendError::InvalidInput(_))
+    ));
 }

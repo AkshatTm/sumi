@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { listTrash, purgeTrash, restorePage } from '../ipc/client';
 import type { TrashedPage } from '../ipc/types';
 import { useTreeStore } from '../stores/treeStore';
+import { CloseIcon, TrashIcon } from '../theme/icons';
+import { AtelierModal } from './AtelierModal';
 
 export interface TrashScreenProps {
   open: boolean;
@@ -28,11 +30,11 @@ function formatDaysLeft(daysLeft: number): string {
 }
 
 const secondaryButton =
-  'shrink-0 px-2.5 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50 cursor-pointer';
+  'shrink-0 px-2.5 py-1 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] active:scale-[0.98] disabled:opacity-50 cursor-pointer transition-[transform,border-color] duration-[140ms]';
 const accentButton =
-  'shrink-0 px-2.5 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] hover:border-[var(--accent)] disabled:opacity-50 cursor-pointer';
+  'shrink-0 px-2.5 py-1 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] hover:border-[var(--accent)] active:scale-[0.98] disabled:opacity-50 cursor-pointer transition-[transform,border-color] duration-[140ms]';
 const dangerButton =
-  'shrink-0 px-2.5 py-1 rounded-[4px] border border-[var(--ink-red)] bg-[var(--bg-raised)] text-[12px] text-[var(--ink-red)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer';
+  'shrink-0 px-2.5 py-1 rounded-[6px] border border-[var(--ink-red)] bg-[var(--bg-raised)] text-[12px] text-[var(--ink-red)] hover:text-[var(--text)] active:scale-[0.98] disabled:opacity-50 cursor-pointer transition-[transform,color,background-color] duration-[140ms]';
 
 export function TrashScreen({ open, onClose, onRestored }: TrashScreenProps) {
   const loadTree = useTreeStore((state) => state.loadTree);
@@ -41,7 +43,6 @@ export function TrashScreen({ open, onClose, onRestored }: TrashScreenProps) {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<PendingConfirm>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
-  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -63,11 +64,10 @@ export function TrashScreen({ open, onClose, onRestored }: TrashScreenProps) {
       return;
     }
     void refresh();
-    dialogRef.current?.focus();
   }, [open, refresh]);
 
   useEffect(() => {
-    if (!open) {
+    if (!open || pending === null) {
       return;
     }
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -76,17 +76,13 @@ export function TrashScreen({ open, onClose, onRestored }: TrashScreenProps) {
       }
       event.preventDefault();
       event.stopPropagation();
-      if (pending) {
-        setPending(null);
-        return;
-      }
-      onClose();
+      setPending(null);
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [open, onClose, pending]);
+  }, [open, pending]);
 
   const runAction = async (action: () => Promise<void>) => {
     if (busy) {
@@ -128,36 +124,30 @@ export function TrashScreen({ open, onClose, onRestored }: TrashScreenProps) {
   }
 
   return (
-    <div
-      data-testid="trash-screen-backdrop"
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[16vh]"
+    <AtelierModal
+      open={open}
+      onClose={onClose}
+      ariaLabel="Trash"
+      testId="trash-screen"
+      backdropTestId="trash-screen-backdrop"
+      width="600px"
+      topOffset="pt-[14vh]"
+      closeLabel="Close trash"
+      allowEscape={pending === null}
     >
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label="Close trash"
-        onClick={onClose}
-        className="fixed inset-0 border-0 p-0 bg-[rgba(14,15,17,0.72)] cursor-default"
-      />
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Trash"
-        data-testid="trash-screen"
-        style={{ width: '600px', maxWidth: 'calc(100vw - 32px)' }}
-        className="relative z-10 rounded-[8px] border border-[var(--line)] bg-[var(--bg-raised)] text-[var(--text)] overflow-hidden focus:outline-none"
-      >
-        <div className="px-4 py-3 border-b border-[var(--line)] flex items-center justify-between gap-2">
+      <div className="px-4 py-3 border-b border-[var(--line)] flex items-center justify-between gap-2">
+        <div className="flex items-start gap-2.5">
+          <TrashIcon size={15} className="mt-0.5 text-[var(--text-muted)]" />
           <div className="flex flex-col gap-0.5">
-            <h2 className="m-0 text-[14px] font-semibold text-[var(--text)]">
+            <h2 className="m-0 text-[14px] font-semibold tracking-[-0.01em] text-[var(--text)]">
               Trash
             </h2>
             <span className="text-[11px] text-[var(--text-faint)]">
               Deleted pages are removed permanently after 30 days
             </span>
           </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
           {pending?.kind === 'all' ? (
             <div
               data-testid="trash-empty-confirm"
@@ -196,109 +186,115 @@ export function TrashScreen({ open, onClose, onRestored }: TrashScreenProps) {
               Empty trash
             </button>
           )}
-        </div>
-
-        {errorText ? (
-          <div
-            role="alert"
-            data-testid="trash-error"
-            className="px-4 py-2 text-[12px] text-[var(--ink-red)] border-b border-[var(--line)]"
+          <button
+            type="button"
+            aria-label="Close trash"
+            onClick={onClose}
+            className="w-[26px] h-[26px] flex items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--line-strong)] active:scale-[0.96] cursor-pointer transition-[transform,color,background-color,border-color] duration-[140ms]"
           >
-            {errorText}
-          </div>
-        ) : null}
-
-        <div
-          data-testid="trash-list"
-          className="max-h-[360px] overflow-y-auto p-2 flex flex-col gap-1"
-        >
-          {loading && items.length === 0 ? (
-            <div className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
-              Loading trash…
-            </div>
-          ) : items.length === 0 ? (
-            <div
-              data-testid="trash-empty-state"
-              className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]"
-            >
-              Trash is empty. Deleted pages appear here for 30 days.
-            </div>
-          ) : (
-            items.map((item) => {
-              const confirming =
-                pending?.kind === 'page' && pending.id === item.id;
-              return (
-                <div
-                  key={item.id}
-                  data-testid={`trash-item-${item.id}`}
-                  className="px-2.5 py-2 rounded-[4px] border border-[var(--line)] bg-[var(--bg-page)] flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0 flex flex-col gap-0.5">
-                    <span className="text-[13px] text-[var(--text)] truncate">
-                      {item.title.length > 0 ? item.title : 'Untitled page'}
-                    </span>
-                    <span
-                      style={{ fontFamily: 'var(--font-code)' }}
-                      className="text-[11px] text-[var(--text-faint)] truncate"
-                    >
-                      {item.notebookName} › {item.sectionName} · deleted{' '}
-                      {formatDeletedDate(item.deletedAt)} ·{' '}
-                      {formatDaysLeft(item.daysLeft)}
-                    </span>
-                  </div>
-                  {confirming ? (
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-[12px] text-[var(--text-muted)]">
-                        Delete forever?
-                      </span>
-                      <button
-                        type="button"
-                        data-testid={`trash-purge-confirm-btn-${item.id}`}
-                        disabled={busy}
-                        onClick={() => void handlePurgeOne(item.id)}
-                        className={dangerButton}
-                      >
-                        Confirm
-                      </button>
-                      <button
-                        type="button"
-                        data-testid={`trash-purge-cancel-btn-${item.id}`}
-                        onClick={() => setPending(null)}
-                        className={secondaryButton}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        data-testid={`trash-restore-btn-${item.id}`}
-                        disabled={busy}
-                        onClick={() => void handleRestore(item.id)}
-                        className={accentButton}
-                      >
-                        Restore
-                      </button>
-                      <button
-                        type="button"
-                        data-testid={`trash-purge-btn-${item.id}`}
-                        disabled={busy}
-                        onClick={() =>
-                          setPending({ kind: 'page', id: item.id })
-                        }
-                        className={dangerButton}
-                      >
-                        Delete forever
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
+            <CloseIcon size={14} />
+          </button>
         </div>
       </div>
-    </div>
+
+      {errorText ? (
+        <div
+          role="alert"
+          data-testid="trash-error"
+          className="px-4 py-2 text-[12px] text-[var(--ink-red)] border-b border-[var(--line)]"
+        >
+          {errorText}
+        </div>
+      ) : null}
+
+      <div
+        data-testid="trash-list"
+        className="max-h-[360px] overflow-y-auto p-2 flex flex-col gap-1.5"
+      >
+        {loading && items.length === 0 ? (
+          <div className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
+            Loading trash…
+          </div>
+        ) : items.length === 0 ? (
+          <div
+            data-testid="trash-empty-state"
+            className="px-3 py-8 text-center text-[13px] text-[var(--text-muted)]"
+          >
+            Trash is empty. Deleted pages appear here for 30 days.
+          </div>
+        ) : (
+          items.map((item) => {
+            const confirming =
+              pending?.kind === 'page' && pending.id === item.id;
+            return (
+              <div
+                key={item.id}
+                data-testid={`trash-item-${item.id}`}
+                className="px-3 py-2.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0 flex flex-col gap-0.5">
+                  <span className="text-[13px] text-[var(--text)] truncate">
+                    {item.title.length > 0 ? item.title : 'Untitled page'}
+                  </span>
+                  <span
+                    style={{ fontFamily: 'var(--font-code)' }}
+                    className="text-[11px] text-[var(--text-faint)] tabular-nums truncate"
+                  >
+                    {item.notebookName} › {item.sectionName} · deleted{' '}
+                    {formatDeletedDate(item.deletedAt)} ·{' '}
+                    {formatDaysLeft(item.daysLeft)}
+                  </span>
+                </div>
+                {confirming ? (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[12px] text-[var(--text-muted)]">
+                      Delete forever?
+                    </span>
+                    <button
+                      type="button"
+                      data-testid={`trash-purge-confirm-btn-${item.id}`}
+                      disabled={busy}
+                      onClick={() => void handlePurgeOne(item.id)}
+                      className={dangerButton}
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`trash-purge-cancel-btn-${item.id}`}
+                      onClick={() => setPending(null)}
+                      className={secondaryButton}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      data-testid={`trash-restore-btn-${item.id}`}
+                      disabled={busy}
+                      onClick={() => void handleRestore(item.id)}
+                      className={accentButton}
+                    >
+                      Restore
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`trash-purge-btn-${item.id}`}
+                      disabled={busy}
+                      onClick={() => setPending({ kind: 'page', id: item.id })}
+                      className={dangerButton}
+                    >
+                      Delete forever
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </AtelierModal>
   );
 }

@@ -11,6 +11,7 @@ import {
 import { usePageMetaStore } from '../stores/pageMetaStore';
 import { usePageStore } from '../stores/pageStore';
 import { useTreeStore } from '../stores/treeStore';
+import { ChevronDownIcon, PlusIcon, SortIcon, StarIcon } from '../theme/icons';
 import { ContextMenu, MenuItem } from './ContextMenu';
 import {
   type PageSort,
@@ -164,61 +165,73 @@ export function PageListPane({ open }: PageListPaneProps) {
       maxWidth={400}
       background="var(--bg-pane2)"
     >
-      <div className="h-[40px] px-2 shrink-0 flex items-center justify-between gap-2">
+      <div className="h-[40px] px-2 shrink-0 flex items-center justify-between gap-1 border-b border-[var(--line)]">
         <button
           type="button"
           data-testid="add-page-btn"
           onClick={() => void handleAddPage()}
-          className="h-[28px] px-3 flex items-center gap-1.5 rounded-[4px] bg-transparent border border-[#4a4a4a] text-[13px] text-[var(--text)] hover:bg-[var(--bg-hover)]"
+          className="h-[28px] px-2.5 flex items-center gap-1.5 rounded-[6px] bg-transparent border border-transparent hover:bg-[var(--bg-hover)] hover:border-[var(--line-strong)] text-[13px] font-medium text-[var(--text)] transition-[background-color,border-color,color,transform] duration-[140ms] ease-[var(--ease-atelier)] active:scale-[0.97] cursor-pointer"
         >
-          <span aria-hidden="true" className="text-[var(--accent)]">
-            +
-          </span>
-          Add Page
+          <PlusIcon size={13} className="shrink-0 text-[var(--accent)]" />
+          <span>New page</span>
         </button>
-        <button
-          type="button"
-          data-testid="starred-filter-btn"
-          aria-label="Show starred pages only"
-          aria-pressed={starredOnly}
-          title="Starred pages"
-          onClick={toggleStarredOnly}
-          style={{ color: starredOnly ? 'var(--accent)' : 'var(--text-muted)' }}
-          className="h-[28px] w-[28px] flex items-center justify-center rounded-[4px] bg-transparent border border-[#4a4a4a] text-[13px] hover:bg-[var(--bg-hover)]"
-        >
-          <span aria-hidden="true">{starredOnly ? '\u2605' : '\u2606'}</span>
-        </button>
-        <label className="relative h-[28px] w-[56px] flex items-center justify-center rounded-[4px] border border-[#4a4a4a] text-[var(--text-muted)] hover:bg-[var(--bg-hover)]">
-          <span aria-hidden="true" className="pointer-events-none text-[13px]">
-            ⇅
-          </span>
-          <select
-            data-testid="page-sort-select"
-            aria-label="Sort pages"
-            value={pageSort}
-            onChange={(event) => {
-              if (isPageSort(event.target.value)) {
-                setPageSort(event.target.value);
-              }
-            }}
-            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            data-testid="starred-filter-btn"
+            aria-label="Show starred pages only"
+            aria-pressed={starredOnly}
+            title="Starred pages"
+            onClick={toggleStarredOnly}
+            className={`h-[28px] w-[28px] flex items-center justify-center rounded-[6px] border transition-[background-color,border-color,color,transform] duration-[140ms] ease-[var(--ease-atelier)] active:scale-[0.97] cursor-pointer ${
+              starredOnly
+                ? 'bg-[var(--accent-subtle)] border-[var(--accent)]/40 text-[var(--accent)]'
+                : 'bg-transparent border-transparent text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:border-[var(--line-strong)] hover:text-[var(--text)]'
+            }`}
           >
-            {SORT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
+            <StarIcon size={14} filled={starredOnly} />
+          </button>
+          <label
+            title={`Sort: ${SORT_OPTIONS.find((option) => option.value === pageSort)?.label ?? 'Manual'}`}
+            className="relative h-[28px] px-2 flex items-center gap-1 rounded-[6px] bg-transparent border border-transparent hover:bg-[var(--bg-hover)] hover:border-[var(--line-strong)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] transition-[background-color,border-color,color] duration-[140ms] ease-[var(--ease-atelier)] cursor-pointer"
+          >
+            <SortIcon size={13} className="shrink-0 pointer-events-none" />
+            <ChevronDownIcon
+              size={11}
+              className="shrink-0 pointer-events-none text-[var(--text-faint)]"
+            />
+            <select
+              data-testid="page-sort-select"
+              aria-label="Sort pages"
+              value={pageSort}
+              onChange={(event) => {
+                if (isPageSort(event.target.value)) {
+                  setPageSort(event.target.value);
+                }
+              }}
+              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+            >
+              {SORT_OPTIONS.map((option) => (
+                <option
+                  key={option.value}
+                  value={option.value}
+                  className="bg-[var(--bg-raised)] text-[var(--text)]"
+                >
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
 
       <div
         ref={scrollRef}
         data-testid="page-list-scroll"
-        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden"
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden py-1"
       >
         {pages.length === 0 ? (
-          <div className="px-3 py-3 text-[12px] text-[var(--text-faint)]">
+          <div className="px-4 py-6 text-[12px] text-[var(--text-faint)] leading-relaxed">
             {starredOnly ? 'No starred pages.' : 'No pages in this section.'}
           </div>
         ) : (
@@ -251,15 +264,17 @@ export function PageListPane({ open }: PageListPaneProps) {
                   style={{
                     height: `${ROW_HEIGHT}px`,
                     transform: `translateY(${virtualRow.start}px)`,
-                    backgroundColor: active ? 'var(--bg-selected)' : undefined,
-                    fontWeight: active ? 600 : 400,
                   }}
-                  className="absolute top-0 left-0 w-full flex items-center hover:bg-[var(--bg-hover)]"
+                  className={`absolute top-0 left-1.5 right-1.5 flex items-center rounded-[6px] transition-[background-color,color] duration-[140ms] ease-[var(--ease-atelier)] ${
+                    active
+                      ? 'bg-[var(--bg-selected)]'
+                      : 'hover:bg-[var(--bg-hover)]'
+                  }`}
                 >
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--accent)]"
+                      className="absolute left-0 top-[7px] bottom-[7px] w-[2px] rounded-full bg-[var(--accent)]"
                     />
                   )}
                   {renamingId === page.id ? (
@@ -291,10 +306,11 @@ export function PageListPane({ open }: PageListPaneProps) {
                           setRenameDraft(title);
                         }
                       }}
-                      style={{
-                        color: active ? 'var(--text)' : 'var(--text-muted)',
-                      }}
-                      className="flex-1 min-w-0 h-full px-3 text-left text-[13px] truncate bg-transparent border-0 cursor-pointer"
+                      className={`flex-1 min-w-0 h-full px-2.5 text-left text-[13px] truncate bg-transparent border-0 cursor-pointer transition-colors duration-[140ms] ease-[var(--ease-atelier)] ${
+                        active
+                          ? 'text-[var(--text)] font-medium'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                      }`}
                     >
                       {title}
                     </button>
@@ -303,9 +319,9 @@ export function PageListPane({ open }: PageListPaneProps) {
                     <span
                       aria-hidden="true"
                       data-testid={`page-star-${page.id}`}
-                      className="shrink-0 pr-3 text-[12px] text-[var(--accent)]"
+                      className="shrink-0 pr-2.5 flex items-center text-[var(--accent)]"
                     >
-                      {'\u2605'}
+                      <StarIcon size={12} filled />
                     </span>
                   )}
                 </li>
@@ -360,7 +376,7 @@ export function PageListPane({ open }: PageListPaneProps) {
           onClose={closeMovePicker}
         >
           {moveTargets.length === 0 ? (
-            <p className="h-[32px] px-3 flex items-center text-[13px] text-[var(--text-muted)]">
+            <p className="m-0 h-[30px] px-2.5 flex items-center text-[13px] text-[var(--text-muted)]">
               No other sections
             </p>
           ) : (

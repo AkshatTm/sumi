@@ -6,16 +6,19 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { generateNKeysBetween } from 'fractional-indexing';
-import { createElement } from 'react';
+import { createElement, Fragment } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../src/App';
 import {
   createMemoryIpcAdapter,
+  listTrash,
   resetMemoryIpcAdapter,
   setIpcAdapter,
 } from '../src/ipc/client';
 import type { PageSummary } from '../src/ipc/types';
-import { Sidebar } from '../src/sidebar/Sidebar';
+import { useLayoutStore } from '../src/panes/layoutStore';
+import { NotebookPane } from '../src/panes/NotebookPane';
+import { PageListPane } from '../src/panes/PageListPane';
 import { useModeStore } from '../src/stores/modeStore';
 import { usePageStore } from '../src/stores/pageStore';
 import { useTreeStore } from '../src/stores/treeStore';
@@ -30,6 +33,7 @@ describe('Sidebar tree', () => {
     useModeStore.getState().reset();
     useTreeStore.getState().reset();
     usePageStore.getState().reset();
+    useLayoutStore.getState().reset();
   });
 
   afterEach(() => {
@@ -82,11 +86,12 @@ describe('Sidebar tree', () => {
 
     await act(async () => {
       await useTreeStore.getState().loadTree();
-      render(createElement(Sidebar));
+      useLayoutStore.getState().selectSection('nb-1', 'sec-1');
+      render(createElement(PageListPane, { open: true }));
     });
 
-    const container = screen.getByTestId('sidebar-virtual-container');
-    expect(container.style.height).toBe(`${1002 * 28}px`);
+    const container = screen.getByTestId('page-list-container');
+    expect(container.style.height).toBe(`${1000 * 32}px`);
 
     const renderedPages = screen.getAllByTestId(/^tree-page-/);
     expect(renderedPages.length).toBeGreaterThan(0);
@@ -98,9 +103,19 @@ describe('Sidebar tree', () => {
     resetMemoryIpcAdapter({ empty: true });
     await act(async () => {
       await useTreeStore.getState().loadTree();
-      render(createElement(Sidebar));
+      render(
+        createElement(
+          Fragment,
+          null,
+          createElement(NotebookPane, { open: true }),
+          createElement(PageListPane, { open: true }),
+        ),
+      );
     });
 
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('notebook-switcher'));
+    });
     await act(async () => {
       fireEvent.click(screen.getByTestId('new-notebook-btn'));
     });
@@ -108,11 +123,12 @@ describe('Sidebar tree', () => {
       target: { value: 'Rust' },
     });
     await act(async () => {
-      fireEvent.click(screen.getByTestId('create-notebook-submit'));
+      fireEvent.keyDown(screen.getByTestId('create-notebook-input'), {
+        key: 'Enter',
+      });
     });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Add section to Rust')).toBeTruthy();
       expect(screen.getByTestId('sidebar-active-notebook').textContent).toBe(
         'Rust',
       );
@@ -122,13 +138,15 @@ describe('Sidebar tree', () => {
     expect(nbId).toBeDefined();
 
     await act(async () => {
-      fireEvent.click(screen.getByLabelText('Add section to Rust'));
+      fireEvent.click(screen.getByTestId('new-section-btn'));
     });
     fireEvent.change(screen.getByTestId('create-section-input'), {
       target: { value: 'Ownership' },
     });
     await act(async () => {
-      fireEvent.click(screen.getByTestId('create-section-submit'));
+      fireEvent.keyDown(screen.getByTestId('create-section-input'), {
+        key: 'Enter',
+      });
     });
 
     await waitFor(() => {
@@ -136,10 +154,10 @@ describe('Sidebar tree', () => {
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByLabelText('New page in Ownership'));
+      fireEvent.click(screen.getByTestId('add-page-btn'));
     });
     await act(async () => {
-      fireEvent.click(screen.getByLabelText('New page in Ownership'));
+      fireEvent.click(screen.getByTestId('add-page-btn'));
     });
 
     await waitFor(() => {
@@ -152,9 +170,9 @@ describe('Sidebar tree', () => {
     const secId = useTreeStore.getState().notebooks[0]?.sections[0]?.id ?? '';
 
     await act(async () => {
-      fireEvent.click(
-        screen.getAllByLabelText('Rename Untitled')[0] as HTMLElement,
-      );
+      fireEvent.keyDown(screen.getByTestId(`tree-select-page-${firstId}`), {
+        key: 'F2',
+      });
     });
     fireEvent.change(screen.getByTestId(`rename-input-${firstId}`), {
       target: { value: 'Borrow Checker' },
@@ -180,29 +198,25 @@ describe('Sidebar tree', () => {
     ).toEqual([secondId, firstId]);
 
     await act(async () => {
-      fireEvent.click(screen.getByLabelText('Trash Borrow Checker'));
+      fireEvent.contextMenu(screen.getByTestId(`tree-page-${firstId}`));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText('Delete'));
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('trash-toggle-btn').textContent).toContain(
-        'Trash (1)',
-      );
+      expect(screen.queryByTestId(`tree-page-${firstId}`)).toBeNull();
     });
-    expect(screen.queryByTestId(`tree-page-${firstId}`)).toBeNull();
+    expect(await listTrash()).toHaveLength(1);
 
     await act(async () => {
-      fireEvent.click(screen.getByTestId('trash-toggle-btn'));
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText('Restore Borrow Checker'));
+      await useTreeStore.getState().restorePage(firstId);
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('trash-toggle-btn').textContent).toContain(
-        'Trash (0)',
-      );
       expect(screen.getByTestId(`tree-page-${firstId}`)).toBeTruthy();
     });
+    expect(await listTrash()).toHaveLength(0);
   });
 
   it('IN-01: pen click over sidebar page does not switch active page while mouse click does', async () => {

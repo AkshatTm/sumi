@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { getCommandById } from '../app/commands';
+import { AtelierKeycap, AtelierModal } from '../components/AtelierModal';
 import {
   applyNotebookFonts,
   availablePageFonts,
@@ -31,23 +32,8 @@ export const ONBOARDING_SETTING_KEY = 'onboardingComplete';
 
 const STEP_COUNT = 6;
 
-const FOCUSABLE =
-  'button:not([disabled]), select:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 function chordOf(commandId: string): string {
   return getCommandById(commandId)?.shortcut ?? '';
-}
-
-function Chord({ commandId, fixed }: { commandId?: string; fixed?: string }) {
-  const text = fixed ?? chordOf(commandId ?? '');
-  return (
-    <kbd
-      style={{ fontFamily: 'var(--font-code)' }}
-      className="text-[12px] text-[var(--text)]"
-    >
-      {text}
-    </kbd>
-  );
 }
 
 function ChordRow({
@@ -61,17 +47,14 @@ function ChordRow({
   fixed?: string;
   testId: string;
 }) {
+  const chord = fixed ?? chordOf(commandId ?? '');
   return (
     <li
       data-testid={testId}
-      className="flex items-center justify-between gap-6 text-[13px]"
+      className="flex items-center justify-between gap-6 px-2.5 py-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[13px]"
     >
-      <span>{label}</span>
-      {fixed !== undefined ? (
-        <Chord fixed={fixed} />
-      ) : (
-        <Chord commandId={commandId ?? ''} />
-      )}
+      <span className="text-[var(--text)]">{label}</span>
+      <AtelierKeycap chord={chord} accent />
     </li>
   );
 }
@@ -156,7 +139,7 @@ function LocationStep() {
             type="button"
             data-testid="welcome-change-folder"
             onClick={() => void change()}
-            className="px-3 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] cursor-pointer hover:bg-[var(--bg-hover)]"
+            className="px-3 py-1.5 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-page)] text-[12px] text-[var(--text)] cursor-pointer hover:border-[var(--accent)] active:scale-[0.98] transition-[transform,border-color] duration-[140ms]"
           >
             Change folder…
           </button>
@@ -221,14 +204,11 @@ function CalibrateStep({ onCalibrate }: { onCalibrate: () => void }) {
           type="button"
           data-testid="welcome-calibrate"
           onClick={onCalibrate}
-          className="px-3 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] cursor-pointer hover:bg-[var(--bg-hover)]"
+          className="px-3 py-1.5 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-page)] text-[12px] text-[var(--text)] cursor-pointer hover:border-[var(--accent)] active:scale-[0.98] transition-[transform,border-color] duration-[140ms]"
         >
           Calibrate now
         </button>
       </div>
-      <p className="m-0 text-[12px] text-[var(--text-faint)]">
-        Or press Next to do it later.
-      </p>
     </div>
   );
 }
@@ -298,9 +278,12 @@ function FontStep() {
               onClick={() => void pick(font.id)}
               style={{
                 fontFamily: font.stack,
-                borderColor: active ? 'var(--accent)' : 'var(--line)',
               }}
-              className="px-3 py-1 rounded-[4px] border bg-[var(--bg-raised)] text-[13px] text-[var(--text)] cursor-pointer hover:bg-[var(--bg-hover)]"
+              className={`px-3 py-1.5 rounded-[6px] border text-[13px] cursor-pointer active:scale-[0.98] transition-[transform,color,background-color,border-color] duration-[140ms] ${
+                active
+                  ? 'border-[var(--accent)] bg-[var(--accent-subtle)] text-[var(--text)] font-medium'
+                  : 'border-[var(--line)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--line-strong)]'
+              }`}
             >
               {font.id === DEFAULT_PAGE_FONT
                 ? `Keep ${font.label}`
@@ -360,8 +343,10 @@ const STEP_TITLES: readonly string[] = [
   "You're set",
 ];
 
-const BUTTON =
-  'px-3 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] cursor-pointer hover:bg-[var(--bg-hover)] disabled:opacity-40 disabled:cursor-default';
+const SECONDARY_BUTTON =
+  'px-3 py-1.5 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-page)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)] active:scale-[0.98] cursor-pointer transition-[transform,color,background-color,border-color] duration-[140ms] disabled:opacity-40 disabled:cursor-default';
+const PRIMARY_BUTTON =
+  'px-3.5 py-1.5 rounded-[6px] border border-transparent bg-[var(--accent)] text-[12px] font-medium text-[#0F1013] hover:bg-[var(--accent-hover)] active:scale-[0.98] cursor-pointer transition-[transform,background-color] duration-[140ms] disabled:opacity-40 disabled:cursor-default';
 
 export function WelcomeTour() {
   const openScreen = useScreensStore((state) => state.openScreen);
@@ -369,7 +354,7 @@ export function WelcomeTour() {
   const open = openScreen === 'welcome';
   const [step, setStep] = useState(0);
   const [, refresh] = useReducer((count: number) => count + 1, 0);
-  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => subscribeKeymap(refresh), []);
 
@@ -383,7 +368,7 @@ export function WelcomeTour() {
     if (!open) {
       return;
     }
-    const first = dialogRef.current?.querySelector<HTMLElement>(
+    const first = contentRef.current?.querySelector<HTMLElement>(
       '[data-testid="welcome-next"]',
     );
     first?.focus();
@@ -397,48 +382,6 @@ export function WelcomeTour() {
     },
     [closeScreen],
   );
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        void finish();
-        return;
-      }
-      if (event.key !== 'Tab') {
-        return;
-      }
-      const nodes = dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
-      if (!nodes || nodes.length === 0) {
-        return;
-      }
-      const firstNode = nodes[0];
-      const lastNode = nodes[nodes.length - 1];
-      const active = document.activeElement;
-      if (event.shiftKey && (active === firstNode || active === null)) {
-        event.preventDefault();
-        lastNode?.focus();
-      } else if (!event.shiftKey && active === lastNode) {
-        event.preventDefault();
-        firstNode?.focus();
-      } else if (!dialogRef.current?.contains(active)) {
-        event.preventDefault();
-        firstNode?.focus();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown, true);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown, true);
-    };
-  }, [open, finish]);
-
-  if (!open) {
-    return null;
-  }
 
   const last = step === STEP_COUNT - 1;
   const title = STEP_TITLES[step] ?? '';
@@ -469,37 +412,32 @@ export function WelcomeTour() {
   })();
 
   return (
-    <div
-      data-testid="welcome-backdrop"
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh]"
+    <AtelierModal
+      open={open}
+      onClose={() => void finish()}
+      ariaLabel={title}
+      ariaLabelledBy="welcome-title"
+      testId="welcome-dialog"
+      backdropTestId="welcome-backdrop"
+      width="560px"
+      topOffset="pt-[14vh]"
+      closeLabel="Close welcome tour"
     >
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 bg-[rgba(14,15,17,0.72)]"
-      />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="welcome-title"
-        data-testid="welcome-dialog"
-        style={{ width: '560px', maxWidth: 'calc(100vw - 32px)' }}
-        className="relative z-10 rounded-[8px] border border-[var(--line)] bg-[var(--bg-raised)] p-4 text-[var(--text)]"
-      >
-        <div className="flex items-center gap-3 mb-3">
-          <img src="/sumi-logo.svg" alt="" width={32} height={32} />
+      <div ref={contentRef} className="p-5">
+        <div className="flex items-center gap-3 pb-3 mb-3.5 border-b border-[var(--line)]">
+          <img src="/sumi-logo.svg" alt="" width={28} height={28} />
           <h2
             id="welcome-title"
             data-testid="welcome-title"
-            className="m-0 text-[14px] font-semibold"
+            className="m-0 text-[15px] font-semibold tracking-[-0.01em] text-[var(--text)]"
           >
             {title}
           </h2>
         </div>
-        <div data-testid={`welcome-step-${step + 1}`} className="min-h-[190px]">
+        <div data-testid={`welcome-step-${step + 1}`} className="min-h-[196px]">
           {body}
         </div>
-        <div className="mt-4 flex items-center justify-between">
+        <div className="mt-5 pt-3.5 border-t border-[var(--line)] flex items-center justify-between">
           <div
             role="img"
             aria-label={`Step ${step + 1} of ${STEP_COUNT}`}
@@ -510,10 +448,11 @@ export function WelcomeTour() {
               <span
                 key={stepTitle}
                 data-active={index === step}
-                className="inline-block h-[6px] w-[6px] rounded-full"
+                className="inline-block h-[6px] rounded-full transition-all duration-[160ms]"
                 style={{
+                  width: index === step ? '16px' : '6px',
                   backgroundColor:
-                    index === step ? 'var(--accent)' : 'var(--line)',
+                    index === step ? 'var(--accent)' : 'var(--line-strong)',
                 }}
               />
             ))}
@@ -524,7 +463,7 @@ export function WelcomeTour() {
                 type="button"
                 data-testid="welcome-skip"
                 onClick={() => void finish()}
-                className={BUTTON}
+                className={SECONDARY_BUTTON}
               >
                 Skip
               </button>
@@ -534,7 +473,7 @@ export function WelcomeTour() {
               data-testid="welcome-back"
               disabled={step === 0}
               onClick={() => setStep((value) => Math.max(0, value - 1))}
-              className={BUTTON}
+              className={SECONDARY_BUTTON}
             >
               Back
             </button>
@@ -546,14 +485,14 @@ export function WelcomeTour() {
                   ? void finish()
                   : setStep((value) => Math.min(STEP_COUNT - 1, value + 1))
               }
-              className={BUTTON}
+              className={PRIMARY_BUTTON}
             >
               {last ? 'Start writing' : 'Next'}
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </AtelierModal>
   );
 }
 

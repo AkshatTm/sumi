@@ -1251,3 +1251,94 @@ fn templates_list_upsert_delete_and_page_instantiation() {
         Err(BackendError::NotFound(_))
     ));
 }
+
+#[test]
+fn get_version_snapshot_returns_saved_snapshot_after_later_edits() {
+    let temp = TempDirGuard::new("version-snapshot");
+    let mut db = Database::open(&temp.db_path()).unwrap();
+
+    let nb = db.create_notebook("NB".to_owned(), None).unwrap();
+    let sec = db.create_section(nb, "SEC".to_owned(), None).unwrap();
+    let page_id = db
+        .create_page(sec, "Original Title".to_owned(), None, None)
+        .unwrap();
+
+    let doc_v1 = r#"{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"blk-1","level":1},"content":[{"type":"text","text":"snapshot body"}]}]}"#.to_owned();
+    let ink1 = InkWordRecord {
+        id: "ink-snap-1".to_owned(),
+        page_id: page_id.clone(),
+        size_level: 1,
+        color: 0,
+        width: 24.0,
+        height: 12.0,
+        baseline: 9.0,
+        strokes: sample_ink_bytes(),
+        raw_strokes: sample_ink_bytes(),
+        recognized_text: Some("hello".to_owned()),
+    };
+    let ink2 = InkWordRecord {
+        id: "ink-snap-2".to_owned(),
+        page_id: page_id.clone(),
+        size_level: 1,
+        color: 1,
+        width: 28.0,
+        height: 12.0,
+        baseline: 9.0,
+        strokes: sample_ink_bytes(),
+        raw_strokes: sample_ink_bytes(),
+        recognized_text: Some("world".to_owned()),
+    };
+    let sketch1 = SketchRecord {
+        id: "sk-snap-1".to_owned(),
+        page_id: page_id.clone(),
+        anchor_block: "blk-1".to_owned(),
+        height_lines: 3,
+        strokes: sample_ink_bytes(),
+    };
+
+    db.save_page(SavePagePayload {
+        id: page_id.clone(),
+        base_rev: 0,
+        title: Some("Saved Snapshot Title".to_owned()),
+        doc_json: doc_v1.clone(),
+        ink_upserts: vec![ink1, ink2],
+        ink_deletes: vec![],
+        sketch_upserts: vec![sketch1],
+        sketch_deletes: vec![],
+        headings: vec![],
+    })
+    .unwrap();
+
+    let version_id = db
+        .checkpoint(page_id.clone(), Some("v1-checkpoint".to_owned()))
+        .unwrap();
+
+    let doc_v2 = r#"{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"blk-2","level":1},"content":[{"type":"text","text":"edited later"}]}]}"#.to_owned();
+    db.save_page(SavePagePayload {
+        id: page_id.clone(),
+        base_rev: 1,
+        title: Some("Edited Current Title".to_owned()),
+        doc_json: doc_v2,
+        ink_upserts: vec![],
+        ink_deletes: vec!["ink-snap-1".to_owned(), "ink-snap-2".to_owned()],
+        sketch_upserts: vec![],
+        sketch_deletes: vec!["sk-snap-1".to_owned()],
+        headings: vec![],
+    })
+    .unwrap();
+
+    let snapshot = db.get_version_snapshot(version_id).unwrap();
+    assert_eq!(snapshot.id, version_id);
+    assert_eq!(snapshot.page_id, page_id);
+    assert_eq!(snapshot.rev, 1);
+    assert_eq!(snapshot.label.as_deref(), Some("v1-checkpoint"));
+    assert_eq!(snapshot.title, "Edited Current Title");
+    assert_eq!(snapshot.doc_json, doc_v1);
+    assert_eq!(snapshot.ink_word_count, 2);
+    assert_eq!(snapshot.sketch_count, 1);
+
+    assert!(matches!(
+        db.get_version_snapshot(999_999),
+        Err(BackendError::NotFound(_))
+    ));
+}

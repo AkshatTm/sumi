@@ -13,11 +13,13 @@ import {
 import { go } from '@codemirror/legacy-modes/mode/go';
 import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
+import { tags } from '@lezer/highlight';
 import { TextSelection } from '@tiptap/pm/state';
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
 import { vscodeDarkInit, vscodeDarkStyle } from '@uiw/codemirror-theme-vscode';
 import { useEffect, useRef, useState } from 'react';
 import { AnchoredSketchLayer } from '../../draw/AnchoredSketchLayer';
+import { CheckIcon, ChevronRightIcon, CopyIcon } from '../../theme/icons';
 import {
   CODE_LANG_LABELS,
   normalizeCodeLanguage,
@@ -43,8 +45,8 @@ const functionStyle = findStyle(FUNCTION_COLOR);
 const sumiCodeTheme = [
   vscodeDarkInit({
     settings: {
-      background: '#1e1e1e',
-      gutterBackground: '#1e1e1e',
+      background: '#14161A',
+      gutterBackground: '#14161A',
       fontFamily: 'var(--font-code, "Cascadia Code", Consolas, monospace)',
     },
     styles: [
@@ -60,6 +62,10 @@ const sumiCodeTheme = [
             },
           ]
         : []),
+      {
+        tag: [tags.processingInstruction, tags.meta, tags.macroName],
+        color: '#c586c0',
+      },
     ],
   }),
   EditorView.lineWrapping,
@@ -70,7 +76,11 @@ const sumiCodeTheme = [
       padding: '0 10px 0 8px',
       minWidth: '28px',
     },
-    '.cm-gutters': { userSelect: 'none' },
+    '.cm-gutters': {
+      userSelect: 'none',
+      borderRight: '1px solid var(--line)',
+      color: 'var(--text-faint)',
+    },
     '&.cm-focused': { outline: 'none' },
   }),
 ];
@@ -362,7 +372,7 @@ export function CodeBlockView({
       <div
         contentEditable={false}
         data-testid="codeblock-header"
-        className="sumi-codeblock-header"
+        className="sumi-codeblock-header h-[32px] px-2.5 flex items-center gap-2 border-b border-[var(--line-strong)]"
       >
         <select
           data-testid="codeblock-lang-select"
@@ -381,15 +391,21 @@ export function CodeBlockView({
           ))}
         </select>
 
+        <span className="px-1.5 py-0.5 rounded-[4px] bg-[var(--bg-code)] border border-[var(--line)] text-[11px] tabular-nums text-[var(--text-faint)]">
+          {lineCount} lines
+        </span>
+
         <span className="sumi-codeblock-spacer" />
 
         <button
           type="button"
           data-testid="codeblock-copy-btn"
           onClick={() => void handleCopy()}
-          className="sumi-codeblock-action"
+          style={copied ? { color: 'var(--saved)' } : undefined}
+          className="sumi-codeblock-action inline-flex items-center gap-1.5 tabular-nums transition-[color,background-color,transform] duration-[160ms] active:scale-[0.97]"
         >
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
+          <span>{copied ? 'Copied' : 'Copy'}</span>
         </button>
 
         {isCollapsible && (
@@ -399,9 +415,17 @@ export function CodeBlockView({
             aria-expanded={!isCollapsed}
             aria-label={isCollapsed ? 'Expand code' : 'Collapse code'}
             onClick={() => updateAttributes({ collapsed: !collapsed })}
-            className="sumi-codeblock-action"
+            className="sumi-codeblock-action inline-flex items-center gap-1 transition-[color,background-color,transform] duration-[160ms] active:scale-[0.97]"
           >
-            {isCollapsed ? 'Expand' : 'Collapse'}
+            <ChevronRightIcon
+              size={12}
+              style={{
+                transform: isCollapsed ? 'rotate(0deg)' : 'rotate(90deg)',
+                transitionTimingFunction: 'var(--ease-atelier)',
+              }}
+              className="transition-transform duration-[140ms]"
+            />
+            <span>{isCollapsed ? 'Expand' : 'Collapse'}</span>
           </button>
         )}
       </div>
@@ -418,14 +442,16 @@ export function CodeBlockView({
         <div
           contentEditable={false}
           data-testid="codeblock-collapse-bar"
-          className="border-t border-[var(--line)] bg-[var(--bg-raised)] px-3 py-1 flex items-center justify-between text-[12px]"
+          className="border-t border-[var(--line-strong)] bg-[var(--bg-code-head)] px-3 py-1.5 flex items-center justify-between text-[12px]"
         >
-          <span className="text-[var(--text-faint)]">{lineCount} lines</span>
+          <span className="text-[var(--text-faint)] tabular-nums">
+            {lineCount} lines
+          </span>
           <button
             type="button"
             data-testid="codeblock-collapse-btn"
             onClick={() => updateAttributes({ collapsed: !collapsed })}
-            className="px-2 py-0.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-code)] text-[12px] text-[var(--accent)] hover:text-[var(--text)]"
+            className="px-2 py-0.5 rounded-[5px] border border-[var(--line-strong)] bg-[var(--bg-code)] text-[12px] tabular-nums text-[var(--accent)] hover:text-[var(--text)] transition-[color,transform] duration-[140ms] active:scale-[0.97] cursor-pointer"
           >
             {isCollapsed ? `Show all (${lineCount} lines)` : 'Collapse'}
           </button>

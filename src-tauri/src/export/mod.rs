@@ -218,3 +218,55 @@ pub fn pdf_target_path(
     std::fs::create_dir_all(&dest)?;
     Ok(dest.join(format!("{}.pdf", sanitize_name(&page_title(&page)))))
 }
+
+const NOTEBOOK_PRINT_STYLE: &str = "\
+.notebook-cover{margin-bottom:24px;padding-bottom:12px;border-bottom:1px solid #cfcfca}\
+.notebook-section-label{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:#666;margin-bottom:4px}\
+@media print { .notebook-page + .notebook-page { break-before: page; page-break-before: always; } }";
+
+pub fn notebook_pdf_target_path(
+    db: &Database,
+    notebook_id: &str,
+    dest_dir: &str,
+) -> Result<PathBuf, BackendError> {
+    let dest = require_dest(dest_dir)?;
+    let tree = db.list_tree()?;
+    let notebook = tree
+        .notebooks
+        .iter()
+        .find(|notebook| notebook.id == notebook_id)
+        .ok_or_else(|| BackendError::NotFound(format!("notebook {notebook_id}")))?;
+    std::fs::create_dir_all(&dest)?;
+    Ok(dest.join(format!("{}.pdf", sanitize_name(&notebook.name))))
+}
+
+pub fn build_notebook_html(db: &Database, notebook_id: &str) -> Result<String, BackendError> {
+    let tree = db.list_tree()?;
+    let notebook = tree
+        .notebooks
+        .iter()
+        .find(|notebook| notebook.id == notebook_id)
+        .ok_or_else(|| BackendError::NotFound(format!("notebook {notebook_id}")))?;
+    let mut body = format!(
+        "<header class=\"notebook-cover\"><h1>{}</h1></header>\n",
+        escape_html(&notebook.name)
+    );
+    for section in &notebook.sections {
+        let escaped_section = escape_html(&section.name);
+        for page in &section.pages {
+            let page_data = db.get_page(page.id.clone())?;
+            let images = page_images(db, &page.id)?;
+            let rendered =
+                render_page_with_images(&page_data, Format::Html, &LinkMap::new(), &images)?;
+            body.push_str(&format!(
+                "<section class=\"notebook-page\" data-section=\"{escaped_section}\"><div class=\"notebook-section-label\">{escaped_section}</div><h2>{}</h2>\n{}</section>\n",
+                escape_html(&page_title(&page_data)),
+                rendered.body
+            ));
+        }
+    }
+    Ok(format!(
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>{}</title>\n<style>{HTML_STYLE}\n{NOTEBOOK_PRINT_STYLE}</style>\n</head>\n<body>\n{body}</body>\n</html>\n",
+        escape_html(&notebook.name)
+    ))
+}

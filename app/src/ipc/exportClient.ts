@@ -30,3 +30,10 @@ export function exportPagePdf(
 ): Promise<string> {
   return invoke<string>('export_page_pdf', { pageId, destDir });
 }
+
+export function exportNotebookPdf(
+  notebookId: string,
+  destDir: string,
+): Promise<string> {
+  return invoke<string>('export_notebook_pdf', { notebookId, destDir });
+}

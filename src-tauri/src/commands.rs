@@ -6,8 +6,8 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::db::models::{
-    BacklinkSummary, DbStatus, NodeKind, PageData, PageVersionSummary, RecognitionStatus,
-    SavePagePayload, SearchHit, TemplateRecord, TreeResponse,
+    BacklinkSummary, DbStatus, NodeKind, PageData, PageVersionSnapshot, PageVersionSummary,
+    RecognitionStatus, SavePagePayload, SearchHit, TemplateRecord, TreeResponse,
 };
 use crate::db::trash::TrashedPage;
 use crate::db::AppState;
@@ -301,6 +301,15 @@ pub async fn list_versions(
 ) -> Result<Vec<PageVersionSummary>, String> {
     let app_state = state.inner().clone();
     run_blocking(move || app_state.with_db(|db| db.list_versions(page_id))).await
+}
+
+#[tauri::command]
+pub async fn get_version_snapshot(
+    state: State<'_, AppState>,
+    version_id: i64,
+) -> Result<PageVersionSnapshot, String> {
+    let app_state = state.inner().clone();
+    run_blocking(move || app_state.with_db(|db| db.get_version_snapshot(version_id))).await
 }
 
 #[tauri::command]

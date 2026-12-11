@@ -13,6 +13,7 @@ import type {
   PageData,
   PageMeta,
   PageSummary,
+  PageVersionSnapshot,
   PageVersionSummary,
   RecognitionStatus,
   RuntimeInfo,
@@ -96,6 +97,7 @@ export interface IpcAdapter {
   clearDraft: (pageId: string) => Promise<void>;
   checkpoint: (pageId: string, label?: string | null) => Promise<number>;
   listVersions: (pageId: string) => Promise<PageVersionSummary[]>;
+  getVersionSnapshot: (versionId: number) => Promise<PageVersionSnapshot>;
   restoreVersion: (versionId: number) => Promise<PageData>;
   getSettings: () => Promise<Record<string, string>>;
   setSetting: (key: string, value: string) => Promise<void>;
@@ -301,6 +303,8 @@ function createTauriIpcAdapter(): IpcAdapter {
       invoke<number>('checkpoint', { pageId, label: label ?? null }),
     listVersions: (pageId) =>
       invoke<PageVersionSummary[]>('list_versions', { pageId }),
+    getVersionSnapshot: (versionId) =>
+      invoke<PageVersionSnapshot>('get_version_snapshot', { versionId }),
     restoreVersion: (versionId) =>
       invoke<PageData>('restore_version', { versionId }),
     getSettings: () => invoke<Record<string, string>>('get_settings'),
@@ -1235,6 +1239,24 @@ export function createMemoryIpcAdapter(
         .sort((a, b) => b.createdAt - a.createdAt || b.id - a.id);
     },
 
+    getVersionSnapshot: async (versionId) => {
+      const version = versions.get(versionId);
+      if (!version) {
+        throw new Error(`Version not found: ${versionId}`);
+      }
+      return {
+        id: version.summary.id,
+        pageId: version.summary.pageId,
+        rev: version.summary.rev,
+        label: version.summary.label,
+        createdAt: version.summary.createdAt,
+        title: version.snapshot.title,
+        docJson: version.snapshot.docJson,
+        inkWordCount: version.snapshot.inkWords.length,
+        sketchCount: version.snapshot.sketches.length,
+      };
+    },
+
     restoreVersion: async (versionId) => {
       const version = versions.get(versionId);
       if (!version) {
@@ -1866,6 +1888,12 @@ export function checkpoint(
 
 export function listVersions(pageId: string): Promise<PageVersionSummary[]> {
   return getAdapter().listVersions(pageId);
+}
+
+export function getVersionSnapshot(
+  versionId: number,
+): Promise<PageVersionSnapshot> {
+  return getAdapter().getVersionSnapshot(versionId);
 }
 
 export function restoreVersion(versionId: number): Promise<PageData> {

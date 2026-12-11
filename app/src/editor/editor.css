@@ -1,6 +1,6 @@
 .sumi-editor .ProseMirror {
   outline: none;
-  min-height: calc(var(--rule-spacing) * 18);
+  min-height: calc(var(--rule-spacing) * 2);
   padding: 0;
   margin: 0;
   color: var(--text);
@@ -50,8 +50,8 @@
   position: relative;
   margin: calc(var(--rule-spacing) * 0.25) 0;
   background-color: var(--bg-code);
-  border: 1px solid #5a5a5a;
-  border-radius: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
   overflow: hidden;
   font-family: var(--font-code);
   font-size: 13.5px;
@@ -61,11 +61,11 @@
 .sumi-codeblock-header {
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 8px;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
   background-color: var(--bg-code-head);
-  border-bottom: 1px solid #5a5a5a;
+  border-bottom: 1px solid var(--line-strong);
   font-family: var(--font-ui);
   font-size: 12px;
 }
@@ -78,17 +78,22 @@
 .sumi-codeblock-action {
   height: 22px;
   padding: 0 8px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 12px;
+  border-radius: 5px;
+  font-size: 11.5px;
   cursor: pointer;
 }
 
 .sumi-codeblock-lang {
-  font-weight: 700;
+  border: 1px solid var(--line);
+  background-color: var(--bg-code);
+  font-weight: 600;
   color: var(--text);
+}
+
+.sumi-codeblock-action {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
 }
 
 .sumi-codeblock-lang:hover,
@@ -189,8 +194,9 @@
 
 .sumi-callout {
   margin: calc(var(--rule-spacing) * 0.25) 0;
-  padding: 6px 12px;
+  padding: 8px 12px;
   border-radius: 8px;
+  background-color: var(--bg-page);
   border-top: 1px solid var(--line);
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);

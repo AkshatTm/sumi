@@ -5,9 +5,12 @@ import {
   type ExportFormat,
   type ExportScope,
   exportNotebookMarkdown,
+  exportNotebookPdf,
   exportPageMarkdown,
   exportPagePdf,
 } from '../ipc/exportClient';
+import { CloseIcon, ExportIcon } from '../theme/icons';
+import { AtelierModal } from './AtelierModal';
 
 export interface ExportDialogProps {
   open: boolean;
@@ -21,10 +24,10 @@ function errorMessage(error: unknown): string {
 }
 
 const choiceClass = (selected: boolean) =>
-  `px-3 py-1 rounded-[4px] border text-[12px] cursor-pointer disabled:opacity-40 disabled:cursor-default ${
+  `px-3 py-1 rounded-[6px] border text-[12px] cursor-pointer transition-[transform,color,background-color,border-color] duration-[140ms] active:scale-[0.98] disabled:opacity-40 disabled:cursor-default ${
     selected
-      ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--bg-page)]'
-      : 'border-[var(--line)] text-[var(--text-muted)] bg-[var(--bg-raised)]'
+      ? 'border-[var(--accent)] text-[var(--text)] bg-[var(--accent-subtle)] font-medium'
+      : 'border-[var(--line)] text-[var(--text-muted)] bg-[var(--bg-page)] hover:text-[var(--text)] hover:border-[var(--line-strong)]'
   }`;
 
 export function ExportDialog({
@@ -41,10 +44,8 @@ export function ExportDialog({
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const pdfOnlyPages = format === 'pdf';
-  const effectiveScope: ExportScope = pdfOnlyPages ? 'page' : scope;
   const targetAvailable =
-    effectiveScope === 'page' ? pageId !== null : notebookId !== null;
+    scope === 'page' ? pageId !== null : notebookId !== null;
 
   useEffect(() => {
     if (!open) {
@@ -62,23 +63,6 @@ export function ExportDialog({
         .catch(() => undefined);
     }
   }, [open, pageId, notebookId, destDir.length]);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown, true);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown, true);
-    };
-  }, [open, onClose]);
 
   const handleBrowse = async () => {
     try {
@@ -100,9 +84,11 @@ export function ExportDialog({
     setError(null);
     setResultPath(null);
     try {
-      if (format === 'pdf' && pageId !== null) {
+      if (format === 'pdf' && scope === 'notebook' && notebookId !== null) {
+        setResultPath(await exportNotebookPdf(notebookId, target));
+      } else if (format === 'pdf' && pageId !== null) {
         setResultPath(await exportPagePdf(pageId, target));
-      } else if (effectiveScope === 'notebook' && notebookId !== null) {
+      } else if (scope === 'notebook' && notebookId !== null) {
         setResultPath(await exportNotebookMarkdown(notebookId, target));
       } else if (pageId !== null) {
         setResultPath(await exportPageMarkdown(pageId, target));
@@ -119,166 +105,159 @@ export function ExportDialog({
   }
 
   return (
-    <div
-      data-testid="export-dialog-backdrop"
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[20vh]"
+    <AtelierModal
+      open={open}
+      onClose={onClose}
+      ariaLabel="Export"
+      testId="export-dialog"
+      backdropTestId="export-dialog-backdrop"
+      width="520px"
+      topOffset="pt-[18vh]"
+      closeLabel="Close export"
     >
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label="Close export"
-        onClick={onClose}
-        className="fixed inset-0 border-0 p-0 bg-[rgba(14,15,17,0.72)] cursor-default"
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Export"
-        data-testid="export-dialog"
-        style={{ width: '520px', maxWidth: 'calc(100vw - 32px)' }}
-        className="relative z-10 rounded-[8px] border border-[var(--line)] bg-[var(--bg-raised)] text-[var(--text)] overflow-hidden"
-      >
-        <div className="px-4 py-3 border-b border-[var(--line)] flex items-center justify-between gap-2">
-          <h2 className="m-0 text-[14px] font-semibold text-[var(--text)]">
+      <div className="px-4 py-3 border-b border-[var(--line)] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <ExportIcon size={15} className="text-[var(--text-muted)]" />
+          <h2 className="m-0 text-[14px] font-semibold tracking-[-0.01em] text-[var(--text)]">
             Export
           </h2>
-          <span className="text-[11px] text-[var(--text-faint)]">
-            Markdown + SVG, or PDF
-          </span>
         </div>
-
-        <div className="px-4 py-3 flex flex-col gap-3">
-          <fieldset className="m-0 p-0 border-0 flex items-center gap-2">
-            <legend className="sr-only">Format</legend>
-            <span className="w-[52px] text-[12px] text-[var(--text-muted)]">
-              Format
-            </span>
-            <button
-              type="button"
-              data-testid="export-format-markdown"
-              aria-pressed={format === 'markdown'}
-              onClick={() => setFormat('markdown')}
-              className={choiceClass(format === 'markdown')}
-            >
-              Markdown
-            </button>
-            <button
-              type="button"
-              data-testid="export-format-pdf"
-              aria-pressed={format === 'pdf'}
-              onClick={() => setFormat('pdf')}
-              className={choiceClass(format === 'pdf')}
-            >
-              PDF
-            </button>
-          </fieldset>
-
-          <fieldset className="m-0 p-0 border-0 flex items-center gap-2">
-            <legend className="sr-only">Scope</legend>
-            <span className="w-[52px] text-[12px] text-[var(--text-muted)]">
-              Scope
-            </span>
-            <button
-              type="button"
-              data-testid="export-scope-page"
-              aria-pressed={effectiveScope === 'page'}
-              disabled={pageId === null}
-              onClick={() => setScope('page')}
-              className={choiceClass(effectiveScope === 'page')}
-            >
-              This page
-            </button>
-            <button
-              type="button"
-              data-testid="export-scope-notebook"
-              aria-pressed={effectiveScope === 'notebook'}
-              disabled={notebookId === null || pdfOnlyPages}
-              onClick={() => setScope('notebook')}
-              className={choiceClass(effectiveScope === 'notebook')}
-            >
-              Whole notebook
-            </button>
-            {pdfOnlyPages ? (
-              <span className="text-[11px] text-[var(--text-faint)]">
-                PDF exports one page
-              </span>
-            ) : null}
-          </fieldset>
-
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="export-dest-input"
-              className="w-[52px] text-[12px] text-[var(--text-muted)]"
-            >
-              Folder
-            </label>
-            <input
-              id="export-dest-input"
-              ref={inputRef}
-              type="text"
-              data-testid="export-dest-input"
-              value={destDir}
-              onChange={(event) => setDestDir(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  void handleExport();
-                }
-              }}
-              placeholder="C:\Users\you\Documents"
-              className="flex-1 min-w-0 px-2.5 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)]"
-            />
-            <button
-              type="button"
-              data-testid="export-browse-btn"
-              onClick={() => void handleBrowse()}
-              className="shrink-0 px-3 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] cursor-pointer"
-            >
-              Browse
-            </button>
-          </div>
-
-          {resultPath !== null ? (
-            <div
-              role="status"
-              data-testid="export-result"
-              style={{ fontFamily: 'var(--font-code)' }}
-              className="text-[12px] text-[var(--text)] break-all"
-            >
-              Exported to {resultPath}
-            </div>
-          ) : null}
-          {error !== null ? (
-            <div
-              role="alert"
-              data-testid="export-error"
-              className="text-[12px] text-[var(--ink-red)] break-words"
-            >
-              {error}
-            </div>
-          ) : null}
-        </div>
-
-        <div className="px-4 py-3 border-t border-[var(--line)] flex items-center justify-end gap-2">
-          <button
-            type="button"
-            data-testid="export-close-btn"
-            onClick={onClose}
-            className="px-3 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] cursor-pointer"
-          >
-            Close
-          </button>
-          <button
-            type="button"
-            data-testid="export-run-btn"
-            disabled={busy || destDir.trim().length === 0 || !targetAvailable}
-            onClick={() => void handleExport()}
-            className="px-3 py-1 rounded-[4px] border border-[var(--accent)] bg-[var(--bg-page)] text-[12px] text-[var(--accent)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer"
-          >
-            {busy ? 'Exporting…' : 'Export'}
-          </button>
-        </div>
+        <button
+          type="button"
+          aria-label="Close export"
+          onClick={onClose}
+          className="w-[26px] h-[26px] flex items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--line-strong)] active:scale-[0.96] cursor-pointer transition-[transform,color,background-color,border-color] duration-[140ms]"
+        >
+          <CloseIcon size={14} />
+        </button>
       </div>
-    </div>
+
+      <div className="px-4 py-3.5 flex flex-col gap-3">
+        <fieldset className="m-0 p-0 border-0 flex items-center gap-2">
+          <legend className="sr-only">Format</legend>
+          <span className="w-[52px] text-[12px] text-[var(--text-muted)]">
+            Format
+          </span>
+          <button
+            type="button"
+            data-testid="export-format-markdown"
+            aria-pressed={format === 'markdown'}
+            onClick={() => setFormat('markdown')}
+            className={choiceClass(format === 'markdown')}
+          >
+            Markdown
+          </button>
+          <button
+            type="button"
+            data-testid="export-format-pdf"
+            aria-pressed={format === 'pdf'}
+            onClick={() => setFormat('pdf')}
+            className={choiceClass(format === 'pdf')}
+          >
+            PDF
+          </button>
+        </fieldset>
+
+        <fieldset className="m-0 p-0 border-0 flex items-center gap-2">
+          <legend className="sr-only">Scope</legend>
+          <span className="w-[52px] text-[12px] text-[var(--text-muted)]">
+            Scope
+          </span>
+          <button
+            type="button"
+            data-testid="export-scope-page"
+            aria-pressed={scope === 'page'}
+            disabled={pageId === null}
+            onClick={() => setScope('page')}
+            className={choiceClass(scope === 'page')}
+          >
+            This page
+          </button>
+          <button
+            type="button"
+            data-testid="export-scope-notebook"
+            aria-pressed={scope === 'notebook'}
+            disabled={notebookId === null}
+            onClick={() => setScope('notebook')}
+            className={choiceClass(scope === 'notebook')}
+          >
+            Whole notebook
+          </button>
+        </fieldset>
+
+        <div className="flex items-center gap-2">
+          <label
+            htmlFor="export-dest-input"
+            className="w-[52px] text-[12px] text-[var(--text-muted)]"
+          >
+            Folder
+          </label>
+          <input
+            id="export-dest-input"
+            ref={inputRef}
+            type="text"
+            data-testid="export-dest-input"
+            value={destDir}
+            onChange={(event) => setDestDir(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                void handleExport();
+              }
+            }}
+            placeholder="C:\Users\you\Documents"
+            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)]"
+          />
+          <button
+            type="button"
+            data-testid="export-browse-btn"
+            onClick={() => void handleBrowse()}
+            className="shrink-0 px-3 py-1.5 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-page)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] active:scale-[0.98] cursor-pointer transition-[transform,border-color] duration-[140ms]"
+          >
+            Browse
+          </button>
+        </div>
+
+        {resultPath !== null ? (
+          <div
+            role="status"
+            data-testid="export-result"
+            style={{ fontFamily: 'var(--font-code)' }}
+            className="px-2.5 py-2 rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[12px] text-[var(--saved)] break-all"
+          >
+            Exported to {resultPath}
+          </div>
+        ) : null}
+        {error !== null ? (
+          <div
+            role="alert"
+            data-testid="export-error"
+            className="px-2.5 py-2 rounded-[6px] border border-[var(--ink-red)] bg-[var(--bg-page)] text-[12px] text-[var(--ink-red)] break-words"
+          >
+            {error}
+          </div>
+        ) : null}
+      </div>
+
+      <div className="px-4 py-3 border-t border-[var(--line)] bg-[var(--bg-page)] flex items-center justify-end gap-2">
+        <button
+          type="button"
+          data-testid="export-close-btn"
+          onClick={onClose}
+          className="px-3 py-1.5 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-raised)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)] active:scale-[0.98] cursor-pointer transition-[transform,color,background-color,border-color] duration-[140ms]"
+        >
+          Close
+        </button>
+        <button
+          type="button"
+          data-testid="export-run-btn"
+          disabled={busy || destDir.trim().length === 0 || !targetAvailable}
+          onClick={() => void handleExport()}
+          className="px-3.5 py-1.5 rounded-[6px] border border-transparent bg-[var(--accent)] text-[12px] font-medium text-[#0F1013] hover:bg-[var(--accent-hover)] active:scale-[0.98] disabled:opacity-45 cursor-pointer transition-[transform,background-color] duration-[140ms]"
+        >
+          {busy ? 'Exporting…' : 'Export'}
+        </button>
+      </div>
+    </AtelierModal>
   );
 }

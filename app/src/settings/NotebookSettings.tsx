@@ -1,4 +1,5 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AtelierModal } from '../components/AtelierModal';
 import {
   applyNotebookFonts,
   availablePageFonts,
@@ -9,6 +10,7 @@ import {
   type NotebookFontChoice,
 } from '../fonts';
 import { getNotebookFonts, setNotebookFonts } from '../ipc/client';
+import { BookIcon, CloseIcon } from '../theme/icons';
 
 export interface NotebookSettingsProps {
   open: boolean;
@@ -68,15 +70,15 @@ function FontSelect({
 }: FontSelectProps) {
   const selected = options.find((option) => option.id === value);
   return (
-    <label className="flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
-      <span className="w-[72px]">{label}</span>
+    <label className="flex items-center gap-3 text-[12px] text-[var(--text-muted)]">
+      <span className="w-[74px] shrink-0">{label}</span>
       <select
         data-testid={testId}
         value={value}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
         style={{ fontFamily: selected?.stack }}
-        className="flex-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-page)] px-2 py-1 text-[13px] text-[var(--text)]"
+        className="flex-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-code)] px-2.5 py-1.5 text-[13px] text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
       >
         {options.map((option) => (
           <option
@@ -125,23 +127,6 @@ export function NotebookSettings({
     };
   }, [open, notebookId]);
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown, true);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown, true);
-    };
-  }, [open, onClose]);
-
   if (!open) {
     return null;
   }
@@ -171,64 +156,69 @@ export function NotebookSettings({
   const disabled = notebookId === null || busy;
 
   return (
-    <div
-      data-testid="notebook-settings-backdrop"
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[20vh]"
+    <AtelierModal
+      open={open}
+      onClose={onClose}
+      ariaLabel="Notebook settings"
+      testId="notebook-settings"
+      backdropTestId="notebook-settings-backdrop"
+      width="440px"
+      topOffset="pt-[18vh]"
+      closeLabel="Close notebook settings"
     >
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label="Close notebook settings"
-        onClick={onClose}
-        className="fixed inset-0 border-0 p-0 bg-[rgba(14,15,17,0.72)] cursor-default"
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Notebook settings"
-        data-testid="notebook-settings"
-        style={{ width: '440px', maxWidth: 'calc(100vw - 32px)' }}
-        className="relative z-10 rounded-[8px] border border-[var(--line)] bg-[var(--bg-raised)] p-4 text-[var(--text)]"
-      >
-        <h2 className="m-0 mb-3 text-[14px] font-semibold">Notebook fonts</h2>
-        <div className="flex flex-col gap-3">
-          <FontSelect
-            label="Page font"
-            testId="notebook-page-font"
-            value={choice.fontFamily}
-            options={availablePageFonts()}
-            disabled={disabled}
-            onChange={(fontFamily) => save({ ...choice, fontFamily })}
-          />
-          <FontSelect
-            label="Code font"
-            testId="notebook-code-font"
-            value={choice.codeFont}
-            options={CODE_FONTS}
-            disabled={disabled}
-            onChange={(codeFont) => save({ ...choice, codeFont })}
-          />
-          {error !== null && (
-            <p
-              role="alert"
-              data-testid="notebook-settings-error"
-              className="m-0 text-[12px] text-[var(--danger,#e5484d)]"
-            >
-              {error}
-            </p>
-          )}
-          <div className="flex justify-end">
-            <button
-              ref={doneRef}
-              type="button"
-              onClick={onClose}
-              className="px-3 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] cursor-pointer"
-            >
-              Done
-            </button>
-          </div>
+      <div className="px-4 py-3 border-b border-[var(--line)] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <BookIcon size={15} className="text-[var(--text-muted)]" />
+          <h2 className="m-0 text-[14px] font-semibold tracking-[-0.01em] text-[var(--text)]">
+            Notebook fonts
+          </h2>
+        </div>
+        <button
+          type="button"
+          aria-label="Close notebook settings"
+          onClick={onClose}
+          className="w-[26px] h-[26px] flex items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--line-strong)] active:scale-[0.96] cursor-pointer transition-[transform,color,background-color,border-color] duration-[140ms]"
+        >
+          <CloseIcon size={14} />
+        </button>
+      </div>
+      <div className="p-4 flex flex-col gap-3">
+        <FontSelect
+          label="Page font"
+          testId="notebook-page-font"
+          value={choice.fontFamily}
+          options={availablePageFonts()}
+          disabled={disabled}
+          onChange={(fontFamily) => save({ ...choice, fontFamily })}
+        />
+        <FontSelect
+          label="Code font"
+          testId="notebook-code-font"
+          value={choice.codeFont}
+          options={CODE_FONTS}
+          disabled={disabled}
+          onChange={(codeFont) => save({ ...choice, codeFont })}
+        />
+        {error !== null && (
+          <p
+            role="alert"
+            data-testid="notebook-settings-error"
+            className="m-0 text-[12px] text-[var(--ink-red)]"
+          >
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end pt-1">
+          <button
+            ref={doneRef}
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-1.5 rounded-[6px] border border-transparent bg-[var(--accent)] text-[12px] font-medium text-[#0F1013] hover:bg-[var(--accent-hover)] active:scale-[0.98] cursor-pointer transition-[transform,background-color] duration-[140ms]"
+          >
+            Done
+          </button>
         </div>
       </div>
-    </div>
+    </AtelierModal>
   );
 }

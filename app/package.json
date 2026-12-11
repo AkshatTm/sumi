@@ -1,7 +1,7 @@
 {
   "name": "sumi",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@astryxdesign/core": "^0.7.22",
+    "@astryxdesign/theme-neutral": "^0.7.22",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-cpp": "^6.0.3",
     "@codemirror/lang-java": "^6.0.2",
@@ -30,6 +32,8 @@
     "@fontsource/poppins": "^5.3.1",
     "@fontsource/roboto": "^5.3.1",
     "@fontsource/source-serif-4": "^5.3.2",
+    "@lezer/highlight": "^1.2.5",
+    "@stylexjs/stylex": "^0.19.2",
     "@tanstack/react-virtual": "^3.14.32",
     "@tauri-apps/api": "^2.9.1",
     "@tauri-apps/plugin-dialog": "^2.4.2",
@@ -47,6 +51,7 @@
     "zustand": "^5.0.9"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "^0.7.22",
     "@tailwindcss/vite": "^4.1.18",
     "@tauri-apps/cli": "^2.9.6",
     "@testing-library/dom": "^10.4.1",

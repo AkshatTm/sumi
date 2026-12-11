@@ -1,5 +1,6 @@
 import { useEffect, useReducer } from 'react';
 import { getCommandById } from '../app/commands';
+import { AtelierKeycap } from '../components/AtelierModal';
 import { subscribeKeymap } from '../settings/keymapStore';
 import { usePageStore } from '../stores/pageStore';
 import { isDocEmpty, useEmptyStateStore } from './emptyStateStore';
@@ -82,22 +83,17 @@ export function EmptyStatePanel() {
       data-testid="empty-state-panel"
       aria-label="Getting started"
       contentEditable={false}
-      className="mt-6 max-w-[420px] p-4 rounded-[8px] border border-[var(--line)] bg-[var(--bg-raised)] text-[var(--text-muted)] select-none"
+      className="mt-3 max-w-[400px] p-3 rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-raised)] text-[var(--text-muted)] select-none"
     >
       <ul className="m-0 p-0 list-none flex flex-col gap-1.5">
         {EMPTY_STATE_ROWS.map((row) => (
           <li
             key={row.key}
             data-testid={`empty-state-row-${row.key}`}
-            className="flex items-center justify-between gap-6 text-[13px]"
+            className="flex items-center justify-between gap-6 text-[12.5px] text-[var(--text)]"
           >
-            <span>{row.label}</span>
-            <kbd
-              style={{ fontFamily: 'var(--font-code)' }}
-              className="text-[12px] text-[var(--text)]"
-            >
-              {chordFor(row)}
-            </kbd>
+            <span className="text-[var(--text-muted)]">{row.label}</span>
+            <AtelierKeycap chord={chordFor(row)} />
           </li>
         ))}
       </ul>
@@ -105,7 +101,7 @@ export function EmptyStatePanel() {
         type="button"
         data-testid="empty-state-dismiss"
         onClick={() => void dismiss()}
-        className="mt-3 p-0 bg-transparent border-0 text-[12px] text-[var(--text-faint)] underline cursor-pointer hover:text-[var(--text)]"
+        className="mt-2.5 pt-2 w-full text-left p-0 bg-transparent border-x-0 border-b-0 border-t border-[var(--line)] text-[12px] text-[var(--text-muted)] cursor-pointer hover:text-[var(--text)] transition-colors duration-[140ms]"
       >
         Don't show again
       </button>

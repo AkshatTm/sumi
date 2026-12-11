@@ -1,12 +1,11 @@
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { mergeAttributes, Node, ReactNodeViewRenderer } from '@tiptap/react';
 import { ImageBlockView } from './ImageBlockView';
 import { IMAGE_MIME_TYPES, insertImageBlob } from './imageActions';
 
 const imagePasteKey = new PluginKey('sumiImagePaste');
 
-function firstImageFile(event: ClipboardEvent): File | null {
-  const files = event.clipboardData?.files;
+function firstImageFile(files: FileList | undefined): File | null {
   if (!files) {
     return null;
   }
@@ -75,13 +74,43 @@ export const ImageBlockNode = Node.create({
         key: imagePasteKey,
         props: {
           handlePaste: (_view, event) => {
-            const file = firstImageFile(event);
+            const file = firstImageFile(event.clipboardData?.files);
             if (file === null) {
               return false;
             }
             event.preventDefault();
             void insertImageBlob(editor, file);
             return true;
+          },
+          handleDrop: (view, event) => {
+            const file = firstImageFile(event.dataTransfer?.files);
+            if (file === null) {
+              return false;
+            }
+            event.preventDefault();
+            if (typeof view.dom.ownerDocument.elementFromPoint === 'function') {
+              const coords = view.posAtCoords({
+                left: event.clientX,
+                top: event.clientY,
+              });
+              if (coords !== null) {
+                const selection = TextSelection.near(
+                  view.state.doc.resolve(coords.pos),
+                );
+                view.dispatch(view.state.tr.setSelection(selection));
+              }
+            }
+            void insertImageBlob(editor, file);
+            return true;
+          },
+          handleDOMEvents: {
+            dragover: (_view, event) => {
+              if (event.dataTransfer?.types.includes('Files')) {
+                event.preventDefault();
+                return true;
+              }
+              return false;
+            },
           },
         },
       }),

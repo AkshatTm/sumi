@@ -43,17 +43,24 @@ export function PageHeader() {
           }
         }}
         placeholder="Untitled"
-        style={{ fontFamily: 'var(--font-page, var(--font-ui))' }}
-        className="w-full bg-transparent border-0 p-0 text-[30px] leading-[1.25] font-light text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none"
+        style={{
+          fontFamily:
+            'var(--font-page-display, var(--font-page, var(--font-ui)))',
+        }}
+        className="w-full bg-transparent border-0 p-0 text-[32px] leading-[1.2] font-medium tracking-[-0.02em] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus-visible:outline-none"
       />
       <div
         data-testid="page-title-underline"
         aria-hidden="true"
-        className="mt-1 w-[340px] h-px bg-[#4a4a4a]"
+        style={{
+          maskImage: 'linear-gradient(to right, #000 72%, transparent)',
+          WebkitMaskImage: 'linear-gradient(to right, #000 72%, transparent)',
+        }}
+        className="mt-1.5 w-[340px] h-px bg-[var(--line-strong)]"
       />
       <div
         data-testid="page-date"
-        className="mt-2 text-[12px] text-[var(--text-muted)] whitespace-pre"
+        className="mt-2 text-[12px] text-[var(--text-muted)] tabular-nums whitespace-pre"
       >
         {formatPageCreated(createdAt)}
       </div>

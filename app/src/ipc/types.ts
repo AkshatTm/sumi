@@ -138,6 +138,18 @@ export interface PageVersionSummary {
   createdAt: number;
 }
 
+export interface PageVersionSnapshot {
+  id: number;
+  pageId: string;
+  rev: number;
+  label: string | null;
+  createdAt: number;
+  title: string;
+  docJson: string;
+  inkWordCount: number;
+  sketchCount: number;
+}
+
 export interface DbStatus {
   dbPath: string;
   integrityOk: boolean;

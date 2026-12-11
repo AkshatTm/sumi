@@ -1,13 +1,21 @@
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useRef,
   useState,
 } from 'react';
-import { listVersions } from '../ipc/client';
-import type { PageVersionSummary } from '../ipc/types';
+import { getVersionSnapshot, listVersions } from '../ipc/client';
+import type { PageVersionSnapshot, PageVersionSummary } from '../ipc/types';
 import { usePageStore } from '../stores/pageStore';
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  HistoryIcon,
+} from '../theme/icons';
+import { AtelierKeycap, AtelierModal } from './AtelierModal';
 
 export interface HistoryModalProps {
   open: boolean;
@@ -30,6 +38,245 @@ function formatVersionTime(timestamp: number): string {
   }).format(date);
 }
 
+interface PreviewAttrs {
+  level?: number;
+  language?: string;
+  kind?: string;
+  summary?: string;
+  checked?: boolean;
+  recognizedText?: string | null;
+}
+
+interface PreviewNode {
+  type?: string;
+  text?: string;
+  attrs?: PreviewAttrs;
+  content?: PreviewNode[];
+}
+
+function parseDocNodes(docJson: string): PreviewNode[] {
+  if (docJson.trim().length === 0) {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(docJson) as unknown;
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      Array.isArray((parsed as { content?: unknown }).content)
+    ) {
+      return (parsed as { content: PreviewNode[] }).content;
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+function extractPlainText(node: PreviewNode): string {
+  if (node.type === 'text') {
+    return typeof node.text === 'string' ? node.text : '';
+  }
+  if (!Array.isArray(node.content)) {
+    return '';
+  }
+  return node.content.map(extractPlainText).join('');
+}
+
+function renderInlineNodes(
+  nodes: PreviewNode[] | undefined,
+  keyPrefix: string,
+): ReactNode {
+  if (!nodes || nodes.length === 0) {
+    return null;
+  }
+  return nodes.map((node, index) => {
+    const key = `${keyPrefix}-i-${index}`;
+    if (node.type === 'text') {
+      return <span key={key}>{node.text ?? ''}</span>;
+    }
+    if (node.type === 'inkWord') {
+      const label =
+        typeof node.attrs?.recognizedText === 'string' &&
+        node.attrs.recognizedText.length > 0
+          ? node.attrs.recognizedText
+          : '[ink]';
+      return (
+        <span
+          key={key}
+          className="inline-block mr-1 text-[var(--accent)] italic"
+        >
+          {label}
+        </span>
+      );
+    }
+    if (Array.isArray(node.content)) {
+      return <span key={key}>{renderInlineNodes(node.content, key)}</span>;
+    }
+    return null;
+  });
+}
+
+function paragraphSizeClass(level: number | undefined): string {
+  switch (level) {
+    case 0:
+      return 'text-[12px] text-[var(--text-muted)]';
+    case 2:
+      return 'text-[15px] font-semibold text-[var(--text)]';
+    case 3:
+      return 'text-[17px] font-semibold text-[var(--text)]';
+    default:
+      return 'text-[13px] text-[var(--text)]';
+  }
+}
+
+function renderPreviewBlocks(
+  nodes: PreviewNode[] | undefined,
+  keyPrefix: string,
+): ReactNode {
+  if (!nodes || nodes.length === 0) {
+    return null;
+  }
+  return nodes.map((node, index) => {
+    const key = `${keyPrefix}-b-${index}`;
+    switch (node.type) {
+      case 'paragraph': {
+        const inline = renderInlineNodes(node.content, key);
+        const hasInline =
+          Array.isArray(node.content) && node.content.length > 0;
+        return (
+          <p
+            key={key}
+            className={`m-0 leading-relaxed ${paragraphSizeClass(node.attrs?.level)}`}
+          >
+            {hasInline ? inline : '\u00a0'}
+          </p>
+        );
+      }
+      case 'codeBlock':
+        return (
+          <pre
+            key={key}
+            style={{ fontFamily: 'var(--font-code)' }}
+            className="m-0 p-2 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[12px] text-[var(--text)] overflow-x-auto whitespace-pre-wrap"
+          >
+            {extractPlainText(node)}
+          </pre>
+        );
+      case 'callout': {
+        const rawKind =
+          typeof node.attrs?.kind === 'string' ? node.attrs.kind : 'note';
+        const kindLabel =
+          rawKind === 'key'
+            ? 'Key idea'
+            : rawKind === 'complexity'
+              ? 'Complexity'
+              : rawKind === 'edge'
+                ? 'Edge case'
+                : rawKind === 'mistake'
+                  ? 'Mistake'
+                  : 'Note';
+        return (
+          <div
+            key={key}
+            className="px-2.5 py-1.5 rounded-[4px] border-l-2 border-[var(--accent)] bg-[var(--bg-raised)] flex flex-col gap-1"
+          >
+            <span className="text-[12px] font-semibold text-[var(--text-muted)]">
+              {kindLabel}
+            </span>
+            {renderPreviewBlocks(node.content, key)}
+          </div>
+        );
+      }
+      case 'toggle':
+        return (
+          <div
+            key={key}
+            className="px-2.5 py-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-raised)] flex flex-col gap-1"
+          >
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--text)]">
+              <ChevronRightIcon
+                size={12}
+                className="text-[var(--text-muted)]"
+              />
+              <span>
+                {typeof node.attrs?.summary === 'string'
+                  ? node.attrs.summary
+                  : 'Toggle'}
+              </span>
+            </span>
+            {renderPreviewBlocks(node.content, key)}
+          </div>
+        );
+      case 'todoItem': {
+        const checked = node.attrs?.checked === true;
+        return (
+          <div
+            key={key}
+            className="flex items-start gap-2 text-[13px] text-[var(--text)]"
+          >
+            <span
+              aria-hidden="true"
+              className={`mt-0.5 shrink-0 inline-flex items-center justify-center w-[14px] h-[14px] rounded-[3px] border ${
+                checked
+                  ? 'border-[var(--accent)] bg-[var(--accent-subtle)] text-[var(--accent)]'
+                  : 'border-[var(--line-strong)] bg-[var(--bg-code)]'
+              }`}
+            >
+              {checked ? <CheckIcon size={10} /> : null}
+            </span>
+            <span
+              className={checked ? 'line-through text-[var(--text-muted)]' : ''}
+            >
+              {renderInlineNodes(node.content, key)}
+            </span>
+          </div>
+        );
+      }
+      case 'divider':
+        return (
+          <hr
+            key={key}
+            className="my-1 border-0 border-t border-[var(--line)]"
+          />
+        );
+      case 'image':
+        return (
+          <div
+            key={key}
+            className="text-[12px] text-[var(--text-muted)] italic"
+          >
+            [Image]
+          </div>
+        );
+      case 'sketch':
+        return (
+          <div
+            key={key}
+            className="text-[12px] text-[var(--text-muted)] italic"
+          >
+            [Sketch]
+          </div>
+        );
+      default: {
+        if (Array.isArray(node.content)) {
+          return (
+            <div key={key} className="flex flex-col gap-1">
+              {renderPreviewBlocks(node.content, key)}
+            </div>
+          );
+        }
+        const text = extractPlainText(node);
+        return text.length > 0 ? (
+          <p key={key} className="m-0 text-[13px] text-[var(--text)]">
+            {text}
+          </p>
+        ) : null;
+      }
+    }
+  });
+}
+
 export function HistoryModal({ open, onClose }: HistoryModalProps) {
   const activePageId = usePageStore((state) => state.activePage?.id ?? null);
   const createCheckpoint = usePageStore((state) => state.createCheckpoint);
@@ -41,6 +288,8 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
   const [busy, setBusy] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
+  const [snapshot, setSnapshot] = useState<PageVersionSnapshot | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const refreshVersions = useCallback(async (pageId: string) => {
@@ -64,6 +313,8 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
       setVersions([]);
       setSelectedId(null);
       setConfirmingId(null);
+      setSnapshot(null);
+      setPreviewLoading(false);
       setLoading(false);
       return;
     }
@@ -72,7 +323,36 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
   }, [open, activePageId, refreshVersions]);
 
   useEffect(() => {
-    if (!open) {
+    if (!open || selectedId === null) {
+      setSnapshot(null);
+      setPreviewLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setPreviewLoading(true);
+    void getVersionSnapshot(selectedId)
+      .then((nextSnapshot) => {
+        if (!cancelled) {
+          setSnapshot(nextSnapshot);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSnapshot(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setPreviewLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, selectedId]);
+
+  useEffect(() => {
+    if (!open || confirmingId === null) {
       return;
     }
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -81,17 +361,13 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
       }
       event.preventDefault();
       event.stopPropagation();
-      if (confirmingId !== null) {
-        setConfirmingId(null);
-        return;
-      }
-      onClose();
+      setConfirmingId(null);
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [open, onClose, confirmingId]);
+  }, [open, confirmingId]);
 
   const handleSaveCheckpoint = async () => {
     if (!activePageId || busy) {
@@ -168,66 +444,71 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
   }
 
   return (
-    <div
-      data-testid="history-modal-backdrop"
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[20vh]"
+    <AtelierModal
+      open={open}
+      onClose={onClose}
+      ariaLabel="Version history"
+      testId="history-modal"
+      backdropTestId="history-modal-backdrop"
+      width="760px"
+      topOffset="pt-[12vh]"
+      closeLabel="Close version history"
+      allowEscape={confirmingId === null}
+      onDialogKeyDown={handleDialogKeyDown}
     >
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label="Close version history"
-        onClick={onClose}
-        className="fixed inset-0 border-0 p-0 bg-[rgba(14,15,17,0.72)] cursor-default"
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Version history"
-        data-testid="history-modal"
-        tabIndex={-1}
-        onKeyDown={handleDialogKeyDown}
-        style={{ width: '560px', maxWidth: 'calc(100vw - 32px)' }}
-        className="relative z-10 rounded-[8px] border border-[var(--line)] bg-[var(--bg-raised)] text-[var(--text)] overflow-hidden focus:outline-none"
-      >
-        <div className="px-4 py-3 border-b border-[var(--line)] flex items-center justify-between gap-2">
-          <h2 className="m-0 text-[14px] font-semibold text-[var(--text)]">
-            Version History
+      <div className="px-4 py-3 border-b border-[var(--line)] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <HistoryIcon size={15} className="text-[var(--text-muted)]" />
+          <h2 className="m-0 text-[14px] font-semibold tracking-[-0.01em] text-[var(--text)]">
+            Version history
           </h2>
+        </div>
+        <div className="flex items-center gap-3">
           <span className="text-[12px] text-[var(--text-faint)]">
             Up to 50 auto versions kept
           </span>
-        </div>
-
-        <div className="px-3 py-2.5 border-b border-[var(--line)] flex items-center gap-2">
-          <input
-            ref={inputRef}
-            type="text"
-            data-testid="history-checkpoint-name-input"
-            value={labelDraft}
-            onChange={(event) => setLabelDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                void handleSaveCheckpoint();
-              }
-            }}
-            placeholder="Checkpoint name (optional)…"
-            className="flex-1 min-w-0 px-2.5 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)]"
-          />
           <button
             type="button"
-            data-testid="history-save-checkpoint-btn"
-            disabled={busy || !activePageId}
-            onClick={() => void handleSaveCheckpoint()}
-            className="shrink-0 px-3 py-1 rounded-[4px] border border-[var(--accent)] bg-[var(--bg-page)] text-[12px] text-[var(--accent)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer"
+            aria-label="Close version history"
+            onClick={onClose}
+            className="w-[26px] h-[26px] flex items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--line-strong)] active:scale-[0.96] cursor-pointer transition-[transform,color,background-color,border-color] duration-[140ms]"
           >
-            Save checkpoint
+            <CloseIcon size={14} />
           </button>
         </div>
+      </div>
 
+      <div className="px-3.5 py-2.5 border-b border-[var(--line)] flex items-center gap-2">
+        <input
+          ref={inputRef}
+          type="text"
+          data-testid="history-checkpoint-name-input"
+          value={labelDraft}
+          onChange={(event) => setLabelDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              void handleSaveCheckpoint();
+            }
+          }}
+          placeholder="Checkpoint name (optional)…"
+          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-code)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus-visible:outline-none focus:border-[var(--accent)]"
+        />
+        <button
+          type="button"
+          data-testid="history-save-checkpoint-btn"
+          disabled={busy || !activePageId}
+          onClick={() => void handleSaveCheckpoint()}
+          className="shrink-0 px-3 py-1.5 rounded-[6px] border border-transparent bg-[var(--accent)] text-[12px] font-medium text-[#0F1013] hover:bg-[var(--accent-hover)] active:scale-[0.98] disabled:opacity-45 cursor-pointer transition-[transform,background-color] duration-[140ms]"
+        >
+          Save checkpoint
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-[270px_1fr] h-[360px]">
         <div
           data-testid="history-version-list"
-          className="max-h-[340px] overflow-y-auto p-2 flex flex-col gap-1"
+          className="overflow-y-auto p-2 border-b md:border-b-0 md:border-r border-[var(--line)] flex flex-col gap-1"
         >
           {loading ? (
             <div className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
@@ -246,8 +527,10 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
                   key={ver.id}
                   data-testid={`history-version-${ver.id}`}
                   aria-current={selected ? 'true' : undefined}
-                  className={`px-2.5 py-2 rounded-[4px] border bg-[var(--bg-page)] flex items-center justify-between gap-3 ${
-                    selected ? 'border-[var(--accent)]' : 'border-[var(--line)]'
+                  className={`px-2.5 py-2 rounded-[6px] border flex items-center justify-between gap-2 transition-colors duration-[120ms] ${
+                    selected
+                      ? 'border-[var(--accent)] bg-[var(--bg-selected)]'
+                      : 'border-[var(--line)] bg-[var(--bg-page)] hover:bg-[var(--bg-hover)]'
                   }`}
                 >
                   <button
@@ -259,21 +542,19 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
                     }}
                     className="min-w-0 flex flex-1 flex-col items-start gap-0.5 border-0 bg-transparent p-0 text-left cursor-pointer"
                   >
-                    <span className="text-[13px] text-[var(--text)] truncate">
+                    <span className="text-[13px] text-[var(--text)] truncate w-full">
                       {ver.label ?? 'Snapshot'}
                     </span>
                     <span
                       style={{ fontFamily: 'var(--font-code)' }}
-                      className="text-[12px] text-[var(--text-faint)]"
+                      className="text-[11px] text-[var(--text-faint)] tabular-nums"
                     >
                       rev {ver.rev} · {formatVersionTime(ver.createdAt)}
                     </span>
                   </button>
                   {confirming ? (
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-[12px] text-[var(--text-muted)]">
-                        Replace current page?
-                      </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="sr-only">Replace current page?</span>
                       <button
                         type="button"
                         data-testid={`history-restore-confirm-btn-${ver.id}`}
@@ -282,7 +563,7 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
                           event.stopPropagation();
                           void handleRestore(ver.id);
                         }}
-                        className="shrink-0 px-2.5 py-1 rounded-[4px] border border-[var(--accent)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer"
+                        className="shrink-0 px-2 py-1 rounded-[5px] border border-transparent bg-[var(--accent)] text-[12px] font-medium text-[#0F1013] hover:bg-[var(--accent-hover)] active:scale-[0.98] disabled:opacity-50 cursor-pointer transition-[transform,background-color] duration-[140ms]"
                       >
                         Confirm
                       </button>
@@ -293,7 +574,7 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
                           event.stopPropagation();
                           setConfirmingId(null);
                         }}
-                        className="shrink-0 px-2.5 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] cursor-pointer"
+                        className="shrink-0 px-2 py-1 rounded-[5px] border border-[var(--line-strong)] bg-[var(--bg-raised)] text-[12px] text-[var(--text)] hover:border-[var(--accent)] active:scale-[0.98] cursor-pointer transition-[transform,border-color] duration-[140ms]"
                       >
                         Cancel
                       </button>
@@ -308,7 +589,7 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
                         setSelectedId(ver.id);
                         setConfirmingId(ver.id);
                       }}
-                      className="shrink-0 px-2.5 py-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] hover:border-[var(--accent)] disabled:opacity-50 cursor-pointer"
+                      className="shrink-0 px-2.5 py-1 rounded-[5px] border border-[var(--line-strong)] bg-[var(--bg-raised)] text-[12px] text-[var(--accent)] hover:border-[var(--accent)] active:scale-[0.98] disabled:opacity-50 cursor-pointer transition-[transform,border-color] duration-[140ms]"
                     >
                       Restore
                     </button>
@@ -321,24 +602,83 @@ export function HistoryModal({ open, onClose }: HistoryModalProps) {
 
         <div
           data-testid="history-preview"
-          className="px-4 py-2.5 border-t border-[var(--line)] flex items-center justify-between gap-3 text-[12px] text-[var(--text-muted)]"
+          className="overflow-y-auto p-3.5 bg-[var(--bg-page)] flex flex-col gap-3 min-w-0"
         >
-          {selectedVersion ? (
+          {selectedVersion === null ? (
+            <div className="py-8 text-center text-[13px] text-[var(--text-muted)]">
+              Select a version to preview and restore it.
+            </div>
+          ) : previewLoading ? (
+            <div className="py-8 text-center text-[13px] text-[var(--text-muted)]">
+              Loading preview…
+            </div>
+          ) : snapshot !== null ? (
             <>
-              <span className="truncate">
-                Selected: {selectedVersion.label ?? 'Snapshot'} (rev{' '}
-                {selectedVersion.rev},{' '}
-                {formatVersionTime(selectedVersion.createdAt)})
-              </span>
-              <span className="shrink-0 text-[var(--text-faint)]">
-                Up/Down to browse, Enter to restore, Esc to close
-              </span>
+              <div className="pb-2.5 border-b border-[var(--line)] flex flex-col gap-1">
+                <h3 className="m-0 text-[14px] font-semibold text-[var(--text)] truncate">
+                  {snapshot.title || 'Untitled'}
+                </h3>
+                <div
+                  style={{ fontFamily: 'var(--font-code)' }}
+                  className="text-[12px] text-[var(--text-faint)] tabular-nums flex flex-wrap gap-x-2"
+                >
+                  <span>rev {snapshot.rev}</span>
+                  <span>·</span>
+                  <span>{formatVersionTime(snapshot.createdAt)}</span>
+                  <span>·</span>
+                  <span>{snapshot.inkWordCount} ink</span>
+                  <span>·</span>
+                  <span>
+                    {snapshot.sketchCount}{' '}
+                    {snapshot.sketchCount === 1 ? 'sketch' : 'sketches'}
+                  </span>
+                </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                {(() => {
+                  const blocks = parseDocNodes(snapshot.docJson);
+                  return blocks.length > 0 ? (
+                    renderPreviewBlocks(blocks, String(snapshot.id))
+                  ) : (
+                    <span className="text-[12px] text-[var(--text-muted)]">
+                      Empty page
+                    </span>
+                  );
+                })()}
+              </div>
             </>
           ) : (
-            <span>Select a version to restore it.</span>
+            <div className="text-[12px] text-[var(--text-muted)]">
+              Selected: {selectedVersion.label ?? 'Snapshot'} (rev{' '}
+              {selectedVersion.rev},{' '}
+              {formatVersionTime(selectedVersion.createdAt)})
+            </div>
           )}
         </div>
       </div>
-    </div>
+
+      <div className="px-4 py-2 border-t border-[var(--line)] bg-[var(--bg-page)] flex items-center justify-between gap-3 text-[12px] text-[var(--text-faint)]">
+        <span className="truncate">
+          {selectedVersion
+            ? `Selected: ${selectedVersion.label ?? 'Snapshot'} (rev ${selectedVersion.rev})`
+            : 'Select a version to restore it.'}
+        </span>
+        <span className="shrink-0 inline-flex items-center gap-2">
+          <span className="inline-flex items-center gap-1">
+            <AtelierKeycap chord="ArrowUp" />
+            <AtelierKeycap chord="ArrowDown" />
+            <span>browse</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <AtelierKeycap chord="Enter" />
+            <span>restore</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <AtelierKeycap chord="Escape" />
+            <span>close</span>
+          </span>
+        </span>
+      </div>
+    </AtelierModal>
   );
 }

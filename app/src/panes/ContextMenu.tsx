@@ -15,20 +15,35 @@ interface ContextMenuProps {
 
 interface MenuItemProps {
   label: string;
-  danger?: boolean;
+  shortcut?: string | undefined;
+  danger?: boolean | undefined;
   onSelect: () => void;
 }
 
-export function MenuItem({ label, danger = false, onSelect }: MenuItemProps) {
+export function MenuItem({
+  label,
+  shortcut,
+  danger = false,
+  onSelect,
+}: MenuItemProps) {
   return (
     <button
       type="button"
       role="menuitem"
       onClick={onSelect}
-      style={{ color: danger ? 'var(--mode-erase)' : 'var(--text)' }}
-      className="w-full h-[32px] px-3 flex items-center text-left text-[13px] bg-transparent border-0 rounded-[4px] hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] focus-visible:outline-none"
+      className={`w-full h-[30px] px-2.5 flex items-center justify-between gap-4 text-left text-[13px] bg-transparent border-0 rounded-[6px] tabular-nums transition-[background-color,color] duration-[140ms] ease-[var(--ease-atelier)] hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] focus-visible:outline-none cursor-pointer ${
+        danger ? 'text-[var(--mode-erase)]' : 'text-[var(--text)]'
+      }`}
     >
-      {label}
+      <span className="truncate">{label}</span>
+      {shortcut && (
+        <span
+          style={{ fontFamily: 'var(--font-code)' }}
+          className="shrink-0 text-[11px] text-[var(--text-faint)] tabular-nums"
+        >
+          {shortcut}
+        </span>
+      )}
     </button>
   );
 }
@@ -103,8 +118,8 @@ export function ContextMenu({ x, y, onClose, children }: ContextMenuProps) {
       tabIndex={-1}
       data-testid="context-menu"
       onKeyDown={handleMenuKeyDown}
-      style={{ left: `${x}px`, top: `${y}px` }}
-      className="fixed z-50 min-w-[180px] max-h-[60vh] overflow-y-auto p-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-raised)] shadow-[0_4px_12px_rgba(0,0,0,0.3)]"
+      style={{ left: `${x}px`, top: `${y}px`, transformOrigin: 'top left' }}
+      className="atelier-popover-surface fixed z-50 min-w-[184px] max-h-[60vh] overflow-y-auto p-1 rounded-[8px]"
     >
       {children}
     </div>,
